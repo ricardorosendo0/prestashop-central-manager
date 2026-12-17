@@ -32,7 +32,13 @@ php -S 127.0.0.1:3000 -t public
 
 Abre `http://127.0.0.1:3000/`. El comando de alta solicita la contraseña de forma interactiva. Desde el panel, crea un cliente, registra una tienda y, si es necesario, crea un usuario de lectura desde **Usuarios**. Cada ejecución de `app:admin:create` crea una organización. El servidor PHP integrado es para desarrollo local. Para una tienda piloto usa un despliegue HTTPS con raíz web en `public/`, `APP_ENV=prod` y configura `TRUSTED_PROXIES` con las direcciones de tus proxies de confianza si terminas TLS en un proxy inverso. El conector exige TLS válido y envía la credencial en la cabecera `Authorization`, que el servidor debe pasar a PHP.
 
-## Pruebas y paquete del módulo
+## Descargar e instalar el conector
+
+El archivo `pcmconnector.zip` se instala desde el gestor de módulos de una tienda de pruebas autorizada. El mismo ZIP contiene los adaptadores para PrestaShop 1.7, 8 y 9. Descarga el ZIP dentro de **Assets**. [Versión piloto del conector](https://github.com/ricardorosendo0/prestashop-central-manager/releases/tag/connector-v0.1.0)
+
+Consulta los pasos para emparejar la tienda, verificar el inventario y revocar la conexión, junto con las versiones exactas que se probaron. [Guía del piloto](docs/PHASE_1.md#piloto-del-conector)
+
+## Pruebas y compilación del módulo
 
 Concede a la cuenta de prueba permiso para crear y borrar bases temporales con el prefijo `prestashop_central_manager_test_`. PHPUnit crea una base vacía con sufijo aleatorio, ejecuta las migraciones y elimina esa base al terminar. Usa un DSN de pruebas dedicado terminado en `_test`. Ejemplo para el socket de Codex Cloud:
 
@@ -44,4 +50,4 @@ bin/package-connector
 unzip -t dist/pcmconnector.zip
 ```
 
-El paquete resultante se sube manualmente al gestor de módulos de una tienda piloto autorizada. Consulta el [procedimiento de emparejamiento y la matriz de compatibilidad](docs/PHASE_1.md).
+La compilación local genera `dist/pcmconnector.zip`. Para verificar una descarga, compara el resultado de `sha256sum pcmconnector.zip` con el SHA-256 anotado en la versión de GitHub.
