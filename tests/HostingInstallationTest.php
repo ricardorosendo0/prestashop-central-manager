@@ -91,4 +91,47 @@ final class HostingInstallationTest extends TestCase
             $db->executeStatement('DROP DATABASE '.$database);
         }
     }
+
+    public function testInterruptedInstallationCanMoveToAnotherEmptyDatabase(): void
+    {
+        $server = $_SERVER;
+        $environment = $_ENV;
+        $params = (new DsnParser(['mysql' => 'pdo_mysql']))->parse($_SERVER['DATABASE_URL']);
+        $replacement = substr($params['dbname'], 0, 58).'_retry';
+        self::assertMatchesRegularExpression('/\A[a-zA-Z0-9_]{1,64}\z/', $replacement);
+        $directory = __DIR__.'/../var/test-setup-'.bin2hex(random_bytes(8));
+        $files = new \SetupFiles($directory);
+        $installer = new \WebSetup($files);
+        $database = DriverManager::getConnection($params);
+        $database->executeStatement('CREATE DATABASE '.$replacement.' CHARACTER SET utf8mb4');
+
+        try {
+            $url = 'https://panel.example/';
+            $installer->handle(Request::create($url));
+            $pending = ['dsn' => 'mysql://incomplete@localhost/previous', 'secret' => bin2hex(random_bytes(32))];
+            $files->prepare($pending);
+            $data = [
+                'key' => $files->key(), 'host' => $params['host'], 'port' => (string) ($params['port'] ?? 3306),
+                'database' => $params['dbname'], 'db_user' => $params['user'], 'db_password' => $params['password'] ?? '',
+                'name' => 'Recovery fixture', 'email' => 'recovery@example.test', 'password' => 'recovery password phrase',
+            ];
+            $occupied = $installer->handle(Request::create($url, 'POST', $data));
+            self::assertSame(422, $occupied->getStatusCode());
+            self::assertStringContainsString('Selecciona una base de datos vacía', $occupied->getContent());
+            self::assertSame($pending, $files->pending());
+
+            $data['database'] = $replacement;
+            self::assertSame(303, $installer->handle(Request::create($url, 'POST', $data))->getStatusCode());
+            self::assertTrue($files->isInstalled());
+            self::assertNull($files->pending());
+            self::assertFileDoesNotExist($files->keyPath());
+            self::assertSame($data['email'], $database->fetchOne('SELECT email FROM '.$replacement.'.app_user'));
+            self::assertSame(0, (int) $database->fetchOne('SELECT COUNT(*) FROM app_user WHERE email = ?', [$data['email']]));
+        } finally {
+            $_SERVER = $server;
+            $_ENV = $environment;
+            (new Filesystem())->remove($directory);
+            $database->executeStatement('DROP DATABASE '.$replacement);
+        }
+    }
 }

@@ -20,10 +20,16 @@ La instalación se realiza con el gestor de archivos y el navegador. El ZIP ya i
 
 Por defecto, el instalador crea `.pcm-panel-…` junto a la raíz pública, dentro de su directorio padre. En alojamientos donde ese directorio no es escribible, el proveedor puede configurar `PCM_STORAGE_PARENT` para PHP con la ruta de un directorio privado escribible fuera de la raíz pública. Si el proxy del alojamiento termina TLS, el servidor debe indicar a PHP que la solicitud usa HTTPS.
 
-Si la instalación falla antes de preparar la base, corrige la conexión y reintenta. Si se interrumpe después, vuelve a introducir los mismos datos de conexión y de administrador. Las migraciones de MySQL y MariaDB pueden dejar cambios parciales si hay un fallo durante la creación de tablas. Si el reintento falla por un esquema parcial, conserva los archivos existentes, consulta el registro de PHP y restaura una base vacía destinada al panel antes de empezar de nuevo. El asistente protege las bases con tablas o vistas que ya existían.
+Si la instalación falla, corrige la conexión o vuelve a introducir los mismos datos de conexión y de administrador para reanudarla. Las migraciones de MySQL y MariaDB pueden dejar tablas parciales si se interrumpen. Si el reintento falla por un esquema parcial, selecciona otra base vacía dedicada al panel en el mismo asistente. Al cambiar la conexión, el asistente comprueba que la nueva base esté vacía antes de usarla y conserva los datos de la base anterior.
 
 El paquete está destinado a instalaciones nuevas. Las actualizaciones sobre una instalación existente requieren un procedimiento de actualización.
 
 ## Preparar el ZIP desde el código fuente
 
 En el entorno de desarrollo, ejecuta `bin/package-panel` para generar `dist/pcm-panel.zip`. Ese proceso instala las dependencias de producción desde `composer.lock`, compila el frontend desde el archivo de bloqueo de npm y verifica el ZIP. Las herramientas de compilación quedan en el entorno de desarrollo.
+
+## Validación de la versión 0.1.1
+
+- PHPUnit sobre MariaDB completó 13 pruebas y 123 aserciones. La suite cubre la migración inicial, el rechazo de una base ocupada, el cambio a una base vacía tras una instalación interrumpida y los límites de los cuerpos JSON.
+- En Chromium se probó el ZIP por HTTPS bajo un subdirectorio. Se verificaron la recuperación del instalador, el bloqueo del acceso por HTTP, el inicio de sesión y la vuelta al formulario de acceso cuando el navegador perdió la sesión. Los datos del panel dejaron de mostrarse al perder la sesión y la escritura pendiente no se guardó.
+- Esta revisión se hizo en el laboratorio. Sigue pendiente probar el despliegue en el alojamiento definitivo.

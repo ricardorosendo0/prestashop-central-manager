@@ -77,14 +77,12 @@ final class WebSetup
             $password = Input::password($data);
             $dsn = $this->databaseUrl($data);
             $pending = $this->files->pending();
-            if ($pending !== null && $pending['dsn'] !== $dsn) {
-                return $this->page('Hay una instalación pendiente. Vuelve a introducir los mismos datos de conexión.', 409);
-            }
-            $config = $pending ?? ['dsn' => $dsn, 'secret' => bin2hex(random_bytes(32))];
+            $resuming = $pending !== null && $pending['dsn'] === $dsn;
+            $config = $resuming ? $pending : ['dsn' => $dsn, 'secret' => bin2hex(random_bytes(32))];
             $kernel = self::boot($config);
             try {
                 $kernel->getContainer()->get(DatabaseSetup::class)->install(
-                    $name, $email, $password, $pending !== null,
+                    $name, $email, $password, $resuming,
                     fn () => $this->files->prepare($config),
                     $this->files->activate(...),
                 );

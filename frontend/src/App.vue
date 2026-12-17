@@ -49,6 +49,11 @@ async function api(path, options = {}) {
   })
   if (!response.ok) {
     const data = await response.json().catch(() => null)
+    if (response.status === 401 && path !== '/api/login' && session.value?.user) {
+      clearSession()
+      const guest = await api('/api/session').catch(() => null)
+      if (guest && !guest.user) session.value = guest
+    }
     throw new Error(data?.error ?? (response.status === 403 ? 'Acceso denegado.' : 'No se pudo completar la solicitud.'))
   }
   if (response.status === 204) return null
@@ -88,6 +93,12 @@ async function refresh() {
   }
 }
 
+function clearSession() {
+  session.value = dashboard.value = editor.value = pairing.value = inventory.value = confirmation.value = null
+  users.value = []
+  tab.value = 'Resumen'
+}
+
 function signIn() {
   run(async () => {
     await api('/api/login', {
@@ -106,8 +117,7 @@ function signOut() {
       body: new URLSearchParams({ _csrf_token: session.value.logoutCsrf }),
     })
     if (!response.ok) throw new Error('No se pudo cerrar la sesión.')
-    editor.value = pairing.value = inventory.value = confirmation.value = null
-    tab.value = 'Resumen'
+    clearSession()
     await refresh()
   })
 }

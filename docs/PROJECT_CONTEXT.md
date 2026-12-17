@@ -11,7 +11,7 @@ Panel central para administrar inicialmente **81 tiendas PrestaShop** de varios 
 - Persistencia: MariaDB/MySQL.
 - Conector: módulo PHP ligero instalable en cada tienda, compatible por adaptadores y pruebas separadas con **PrestaShop 1.7, 8 y 9**.
 - Comunicación: **HTTPS**, preferiblemente polling saliente del conector para recoger trabajos; no depender de SSH, Plesk ni cPanel.
-- Repositorio privado: `ricardorosendo0/prestashop-central-manager`.
+- Repositorio: `ricardorosendo0/prestashop-central-manager`.
 - Desarrollo: **Codex Cloud de OpenAI**; trabajar en rama de funcionalidad, pruebas y Pull Request para revisión antes de fusionar a `main`.
 
 ## Entorno de Codex Cloud (reportado por el usuario, pendiente de verificar en repositorio)
