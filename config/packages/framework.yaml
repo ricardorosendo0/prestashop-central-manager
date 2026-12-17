@@ -1,0 +1,27 @@
+framework:
+    secret: '%env(APP_SECRET)%'
+    trusted_proxies: '%env(TRUSTED_PROXIES)%'
+    trusted_headers: [x-forwarded-for, x-forwarded-proto]
+    csrf_protection: true
+    session:
+        handler_id: session.handler.native_file
+        save_path: "%kernel.project_dir%/var/sessions/%kernel.environment%"
+        cookie_httponly: true
+        cookie_secure: auto
+        cookie_samesite: lax
+    messenger:
+        transports:
+            sync: 'sync://'
+    rate_limiter:
+        connector:
+            policy: sliding_window
+            limit: 180
+            interval: '1 minute'
+    scheduler:
+        enabled: true
+
+when@test:
+    framework:
+        test: true
+        session:
+            storage_factory_id: session.storage.factory.mock_file
