@@ -16,6 +16,14 @@ El flujo funciona en la raíz del dominio y en un subdirectorio como `/central-m
 
 La instalación se realiza con el gestor de archivos y el navegador. El ZIP ya incluye las dependencias PHP y el frontend compilado.
 
+## Probar dos tiendas en el mismo computador
+
+Usa una base de datos para el panel y una para cada instalación de PrestaShop. Da de alta las dos tiendas en el panel y genera un código de emparejamiento para cada una. Sube `pcmconnector.zip` desde el gestor de módulos y usa **Send inventory now** en cada tienda para verificar su inventario.
+
+Usa direcciones HTTPS al registrar las tiendas y configura la URL HTTPS del panel para que el PHP de ambas pueda acceder a ella y verificar su certificado. Si cada tienda corre en un contenedor, usa un nombre del panel que se pueda resolver desde ambos contenedores. Symfony requiere PHP 8.4 para el panel. Cada tienda usa la versión de PHP compatible con su propia versión de PrestaShop.
+
+La prueba con el panel y el conector 0.1.1 conectó a la vez PrestaShop 8.2.6 con PHP 8.1.34 y PrestaShop 9.0.0 con PHP 8.4.28. El panel recibió 67 y 77 módulos respectivamente. Tras revocar la conexión de la primera tienda, la segunda siguió informando.
+
 ## Directorio privado y recuperación
 
 Por defecto, el instalador crea `.pcm-panel-…` junto a la raíz pública, dentro de su directorio padre. En alojamientos donde ese directorio no es escribible, el proveedor puede configurar `PCM_STORAGE_PARENT` para PHP con la ruta de un directorio privado escribible fuera de la raíz pública. Si el proxy del alojamiento termina TLS, el servidor debe indicar a PHP que la solicitud usa HTTPS.
