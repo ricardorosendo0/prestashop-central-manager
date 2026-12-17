@@ -34,7 +34,7 @@ El panel debe distribuirse como un paquete listo para subir a un directorio del 
 2. Introducir los datos de conexión a una base MariaDB o MySQL ya creada. El asistente debe comprobar la conexión y aplicar las migraciones.
 3. Crear la primera cuenta administradora desde el asistente e iniciar sesión en el panel. Tras completarse la instalación, el asistente debe quedar cerrado y la configuración privada debe quedar fuera del acceso web.
 
-La prueba de aceptación es completar ese flujo en un alojamiento de pruebas con el paquete publicado y una base vacía. El instalador web y el paquete del panel están pendientes. Las instrucciones de arranque local del README corresponden al desarrollo.
+La prueba de aceptación es completar ese flujo con el paquete publicado y una base vacía. El paquete incluye el instalador web, las dependencias PHP y el frontend compilado. Composer, Node.js y npm se usan al preparar la distribución. El alojamiento necesita PHP con PDO MySQL, HTTPS y un directorio escribible fuera de la raíz pública. El paquete admite rutas por el propio `index.php`, con independencia de las reglas de reescritura del servidor. [Guía de instalación](PANEL_INSTALLATION.md)
 
 ## Restricciones de seguridad
 - No conectar ni modificar tiendas de producción sin autorización explícita.

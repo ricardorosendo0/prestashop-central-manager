@@ -20,7 +20,7 @@ class Pcmconnector extends Module
     {
         $this->name = 'pcmconnector';
         $this->tab = 'administration';
-        $this->version = '0.1.0';
+        $this->version = '0.1.1';
         $this->author = 'PrestaShop Central Manager';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => '9.99.99'];
@@ -146,7 +146,7 @@ class Pcmconnector extends Module
             $this->save($settings);
         }
 
-        (new Transport())->post($scope.'/pair', $token, ['code' => $code], 'paired');
+        (new Transport())->post(Transport::connectorUrl($endpoint, $id, 'pair'), $token, ['code' => $code], 'paired');
         $settings['paired'] = true;
         $this->save($settings);
     }
@@ -163,7 +163,7 @@ class Pcmconnector extends Module
         $settings['sequence']++;
         $this->save($settings);
         $token = (new Credentials(_COOKIE_KEY_))->open($settings['credential'], $scope);
-        (new Transport())->post($scope.'/poll', $token, [
+        (new Transport())->post(Transport::connectorUrl($endpoint, $settings['id'], 'poll'), $token, [
             'sequence' => $settings['sequence'],
             'prestashop' => _PS_VERSION_,
             'php' => PHP_VERSION,

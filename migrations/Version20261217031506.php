@@ -14,6 +14,12 @@ final class Version20261217031506 extends AbstractMigration
         return 'Create organizations, client accounts, shops, connections and audit events';
     }
 
+    public function isTransactional(): bool
+    {
+        // MySQL and MariaDB implicitly commit DDL.
+        return false;
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql('CREATE TABLE activity (id INT AUTO_INCREMENT NOT NULL, created_at DATETIME NOT NULL, action VARCHAR(48) NOT NULL, client_id INT DEFAULT NULL, shop_id INT DEFAULT NULL, actor_id INT DEFAULT NULL, tenant_id INT NOT NULL, INDEX IDX_AC74095A9033212A (tenant_id), PRIMARY KEY (id)) DEFAULT CHARACTER SET utf8mb4');

@@ -17,8 +17,8 @@ El módulo requiere una instalación de tienda única, PHP 7.1 o superior compat
 */5 * * * * /usr/bin/php /ruta/tienda/modules/pcmconnector/bin/poll.php
 ```
 
-1. Descarga `pcmconnector.zip` de GitHub o genera el paquete localmente con `bin/package-connector`. Sube ese ZIP al gestor de módulos de la tienda de pruebas. El módulo selecciona su adaptador según la versión de PrestaShop. [Versión piloto del conector](https://github.com/ricardorosendo0/prestashop-central-manager/releases/tag/connector-v0.1.0)
-2. Crea una tienda en el panel y pulsa **Emitir código**. Introduce la URL HTTPS del panel, el ID de conexión y el código en la configuración del módulo. El código dura diez minutos. El conector genera su propia credencial aleatoria y la cifra localmente con una clave derivada de la tienda. El panel conserva solo hashes.
+1. Descarga `pcmconnector.zip` de GitHub o genera el paquete localmente con `bin/package-connector`. Sube ese ZIP al gestor de módulos de la tienda de pruebas. El módulo selecciona su adaptador según la versión de PrestaShop. [Paquete del conector](../dist/pcmconnector.zip)
+2. Crea una tienda en el panel y pulsa **Emitir código**. Copia la URL HTTPS, el ID y el código que muestra el panel. Si la URL termina en `/index.php`, usa el conector 0.1.1. El código dura diez minutos. El conector genera su propia credencial aleatoria y la cifra localmente con una clave derivada de la tienda. El panel conserva solo hashes.
 3. Pulsa **Send inventory now**. Comprueba las versiones de PrestaShop y PHP, los módulos instalados, su estado y la hora del último reporte en el panel. La conexión pasa a «Sin señal reciente» tras quince minutos sin un reporte nuevo.
 4. Revoca desde el panel y confirma que el siguiente sondeo recibe HTTP 401. Después usa **Forget local credential** en la tienda antes de emparejarla de nuevo o desinstalar el módulo. Para restaurar una copia de seguridad antigua del módulo, revoca y vuelve a emparejar para reiniciar la secuencia de reportes.
 

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+project="$PWD"
+mkdir -p dist
+stage="$(mktemp -d "$project/dist/panel-build.XXXXXXXX")"
+trap 'rm -rf -- "$stage"' EXIT
+app="$stage/app"
+mkdir -p "$app"/{hosting,public/build} "$stage/build"
+
+composer --working-dir="$project" validate --no-check-publish
+cp composer.json composer.lock "$app/"
+cp -R config migrations src "$app/"
+rm -f "$app/config/reference.php"
+composer --working-dir="$app" install --no-dev --no-interaction --prefer-dist --classmap-authoritative
+
+npm --prefix frontend ci --no-audit --no-fund
+npm --prefix frontend run build
+cp public/build/index.html "$app/public/build/"
+cp -R public/build/assets "$stage/build/"
+cp hosting/{SetupFiles.php,WebSetup.php,setup-form.php} "$app/hosting/"
+cp hosting/index.php "$stage/index.php"
+cp hosting/HostingDirectory.php "$stage/hosting-directory.php"
+php hosting/bundle.php "$app" > "$stage/app-package.php"
+
+(cd "$stage" && zip -qr "$stage/panel.zip" index.php hosting-directory.php app-package.php build)
+unzip -tq "$stage/panel.zip"
+mv -f "$stage/panel.zip" dist/pcm-panel.zip

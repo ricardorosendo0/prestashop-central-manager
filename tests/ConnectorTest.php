@@ -71,6 +71,18 @@ namespace App\Tests {
             $vault->open($sealed, 'https://other.example/api/connector/abc');
         }
 
+        public function testConnectorSupportsTheStandalonePhpEntryPoint(): void
+        {
+            self::assertSame(
+                'https://panel.example/central/index.php?route=%2Fapi%2Fconnector%2F123%2Fpoll',
+                Transport::connectorUrl('https://panel.example/central/index.php', '123', 'poll'),
+            );
+            self::assertSame(
+                'https://panel.example/central/api/connector/123/pair',
+                Transport::connectorUrl('https://panel.example/central', '123', 'pair'),
+            );
+        }
+
         public function testTransportRejectsInsecureUrl(): void
         {
             self::assertSame('https://central.example/panel', Transport::endpoint('https://central.example/panel/'));

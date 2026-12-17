@@ -4,11 +4,11 @@ Panel para gestionar clientes, tiendas, conexiones e inventario de módulos de P
 
 ## Instalación del panel en un alojamiento
 
-El flujo previsto es subir un paquete preparado a un directorio del alojamiento, abrirlo en el navegador, conectar una base de datos existente y crear la primera cuenta administradora. El instalador web y el paquete del panel están pendientes. [Requisitos de instalación del panel](docs/PROJECT_CONTEXT.md#instalación-del-panel-central-en-el-alojamiento)
+Descarga y extrae `pcm-panel.zip` en el directorio del alojamiento. Abre su URL HTTPS y completa el asistente para conectar una base MySQL o MariaDB existente y crear la primera cuenta administradora. El paquete incluye las dependencias PHP y el frontend compilado. [Paquete del panel](dist/pcm-panel.zip) · [Guía de instalación](docs/PANEL_INSTALLATION.md)
 
 ## Arranque local para desarrollo
 
-Requisitos del panel: PHP 8.4 con PDO MySQL, cURL, Intl, Mbstring, XML y Zip, Composer 2, Node.js 22.12+ de la rama 22 o Node.js 24+, npm y MariaDB. En el entorno Codex Cloud ya preparado:
+Para trabajar con el código fuente se usan PHP 8.4 con PDO MySQL, Composer 2, Node.js 22.12+ de la rama 22 o Node.js 24+, npm y MariaDB. Composer, Node.js, npm y los comandos de esta sección son herramientas de desarrollo. El paquete que se sube al alojamiento se ejecuta con PHP y PDO MySQL. En el entorno Codex Cloud ya preparado:
 
 ```bash
 cd /workspace/prestashop-central-manager
@@ -38,7 +38,7 @@ Abre `http://127.0.0.1:3000/`. El comando de alta solicita la contraseña de for
 
 ## Descargar e instalar el conector
 
-El archivo `pcmconnector.zip` se instala desde el gestor de módulos de una tienda de pruebas autorizada. El mismo ZIP contiene los adaptadores para PrestaShop 1.7, 8 y 9. Abre el paquete en GitHub y usa **Download raw file**. [Paquete instalable](dist/pcmconnector.zip)
+El archivo `pcmconnector.zip` se instala desde el gestor de módulos de una tienda de pruebas autorizada. El mismo ZIP contiene los adaptadores para PrestaShop 1.7, 8 y 9. La versión 0.1.1 acepta la URL con `index.php` que muestra el panel empaquetado. [Paquete instalable](dist/pcmconnector.zip)
 
 Consulta los pasos para emparejar la tienda, verificar el inventario y revocar la conexión, junto con las versiones exactas que se probaron. [Guía del piloto](docs/PHASE_1.md#piloto-del-conector)
 
