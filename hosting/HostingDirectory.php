@@ -11,21 +11,34 @@ final class HostingDirectory
         $public = $documentRoot === '' ? false : realpath($documentRoot);
         $configured = trim((string) getenv('PCM_STORAGE_PARENT'));
         $parent = $configured === '' && $public !== false ? dirname($public) : realpath($configured);
-        if ($public === false || $public === DIRECTORY_SEPARATOR || $parent === false
-            || $parent === $public || str_starts_with($parent, $public.DIRECTORY_SEPARATOR)
-        ) {
+        if ($public === false || $parent === false || dirname($public) === $public) {
             throw new RuntimeException('A private hosting directory outside the document root is required.');
         }
 
-        $root = $parent.'/.pcm-panel-'.substr(hash('sha256', $webPackage), 0, 12);
+        $publicPath = self::comparablePath($public);
+        $parentPath = self::comparablePath($parent);
+        if ($parentPath === $publicPath || str_starts_with($parentPath, $publicPath.DIRECTORY_SEPARATOR)) {
+            throw new RuntimeException('A private hosting directory outside the document root is required.');
+        }
+
+        $root = rtrim($parent, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR
+            .'.pcm-panel-'.substr(hash('sha256', self::comparablePath($webPackage)), 0, 12);
         if (!is_dir($root) && !@mkdir($root, 0700) && !is_dir($root)) {
             throw new RuntimeException('The private hosting directory is not writable.');
         }
-        if (is_link($root) || realpath($root) !== $root || !is_writable($root)) {
+        $resolved = realpath($root);
+        if (is_link($root) || $resolved === false || self::comparablePath($resolved) !== self::comparablePath($root)
+            || !is_writable($resolved)
+        ) {
             throw new RuntimeException('The private hosting directory is invalid.');
         }
 
-        return new self($root);
+        return new self($resolved);
+    }
+
+    private static function comparablePath(string $path): string
+    {
+        return DIRECTORY_SEPARATOR === '\\' ? strtolower(str_replace('/', '\\', $path)) : $path;
     }
 
     public function setupPath(): string

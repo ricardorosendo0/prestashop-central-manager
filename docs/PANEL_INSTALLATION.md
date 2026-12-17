@@ -16,6 +16,12 @@ El flujo funciona en la raíz del dominio y en un subdirectorio como `/central-m
 
 La instalación se realiza con el gestor de archivos y el navegador. El ZIP ya incluye las dependencias PHP y el frontend compilado.
 
+## Si el asistente no abre en el computador
+
+- Extrae el ZIP dentro de una carpeta servida por PHP. Abre `https://localhost/central-manager/index.php` o la URL HTTPS que corresponda a tu carpeta.
+- Si ves «El panel requiere PHP 8.4 con PDO MySQL», revisa la versión de PHP que usa tu servidor web y comprueba que tenga habilitado el controlador PDO MySQL.
+- Si ves el aviso del directorio privado, comprueba que PHP pueda escribir junto a la raíz web. En XAMPP para Windows, si la raíz web es `C:\xampp\htdocs`, el instalador crea su carpeta privada dentro de `C:\xampp`. Usa el ZIP corregido v0.1.2 o posterior y busca en ese directorio la clave indicada por el asistente.
+
 ## Probar dos tiendas en el mismo computador
 
 Usa una base de datos para el panel y una para cada instalación de PrestaShop. Da de alta las dos tiendas en el panel y genera un código de emparejamiento para cada una. Sube `pcmconnector.zip` desde el gestor de módulos y usa **Send inventory now** en cada tienda para verificar su inventario.

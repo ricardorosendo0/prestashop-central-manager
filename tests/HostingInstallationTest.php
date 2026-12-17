@@ -13,9 +13,36 @@ use Symfony\Component\HttpFoundation\Request;
 
 require_once dirname(__DIR__).'/hosting/SetupFiles.php';
 require_once dirname(__DIR__).'/hosting/WebSetup.php';
+require_once dirname(__DIR__).'/hosting/HostingDirectory.php';
 
 final class HostingInstallationTest extends TestCase
 {
+    public function testPrivateStorageUsesTheNativeDocumentRootPath(): void
+    {
+        $filesystem = new Filesystem();
+        $parent = $filesystem->tempnam(sys_get_temp_dir(), 'pcm-hosting-');
+        $filesystem->remove($parent);
+        $public = $parent.DIRECTORY_SEPARATOR.'public';
+        $package = $public.DIRECTORY_SEPARATOR.'central-manager';
+        $previous = getenv('PCM_STORAGE_PARENT');
+
+        try {
+            $filesystem->mkdir($package);
+            putenv('PCM_STORAGE_PARENT');
+            $setupPath = \HostingDirectory::locate($package, $public)->setupPath();
+            self::assertSame(realpath($parent), realpath(dirname($setupPath, 2)));
+            self::assertDirectoryExists(dirname($setupPath));
+
+            putenv('PCM_STORAGE_PARENT='.$package);
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('outside the document root');
+            \HostingDirectory::locate($package, $public);
+        } finally {
+            $previous === false ? putenv('PCM_STORAGE_PARENT') : putenv('PCM_STORAGE_PARENT='.$previous);
+            $filesystem->remove($parent);
+        }
+    }
+
     public function testPhpEntryPointRoutesRequestsInsideASubdirectory(): void
     {
         $request = Request::create(
