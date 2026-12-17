@@ -45,6 +45,10 @@ Usa direcciones HTTPS al registrar las tiendas y configura la URL HTTPS del pane
 
 La prueba con el panel y el conector 0.1.1 conectó a la vez PrestaShop 8.2.6 con PHP 8.1.34 y PrestaShop 9.0.0 con PHP 8.4.28. El panel recibió 67 y 77 módulos respectivamente. Tras revocar la conexión de la primera tienda, la segunda siguió informando.
 
+## Si el conector recibe HTTP 401 al emparejar
+
+Comprueba que el ID y el código coincidan con los que muestra el panel y que el código siga vigente. Si falla con un código nuevo, pide al proveedor que compruebe que el servidor entrega la cabecera `Authorization` a PHP en la ruta del panel. En Apache con PHP-FPM, se verificó el emparejamiento al habilitar `CGIPassAuth On` para el directorio del panel.
+
 ## Directorio privado y recuperación
 
 Por defecto, el instalador crea `.pcm-panel-…` junto a la raíz pública, dentro de su directorio padre. En alojamientos donde ese directorio no es escribible, el proveedor puede configurar `PCM_STORAGE_PARENT` para PHP con la ruta de un directorio privado escribible fuera de la raíz pública. Si el proxy del alojamiento termina TLS, el servidor debe indicar a PHP que la solicitud usa HTTPS.

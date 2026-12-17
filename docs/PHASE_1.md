@@ -42,4 +42,10 @@ El panel mostró el estado en línea, las versiones y el inventario. Dos sondeos
 
 La suite de PHPUnit pasó 8 pruebas con 91 aserciones contra MariaDB. Abarca autenticación, CSRF, CRUD, separación entre organizaciones y clientes, emparejamiento, inventario, reintentos y revocación. También valida los adaptadores con una API simulada, el cifrado local y el rechazo de una URL de panel HTTP.
 
+### Validación conjunta con el panel 0.1.5
+
+Los dos ZIP publicados se verificaron tras descargarlos de GitHub. El panel se instaló desde Chromium en Apache con PHP-FPM 8.4 y MariaDB 11.8 bajo `/Data-test/index.php`. El conector 0.1.1 instalado desde el ZIP actualizado en PrestaShop 8.2.6 con PHP 8.1.34 se emparejó por HTTPS y reportó 67 módulos. Repetir el reporte generó una sola entrada de actividad. Tras revocar la conexión, el inventario dejó de mostrarse y el siguiente sondeo recibió HTTP 401.
+
+Se probó además el conector empaquetado contra el panel 0.1.5 con las APIs de PrestaShop 1.7, 8 y 9 simuladas. En Apache con PHP-FPM se reprodujo un HTTP 401 durante el emparejamiento cuando PHP no recibía la cabecera `Authorization`. Al habilitar `CGIPassAuth On` para el directorio del panel se completó el flujo. [Diagnóstico de instalación](PANEL_INSTALLATION.md#si-el-conector-recibe-http-401-al-emparejar)
+
 Queda por validar el flujo en el alojamiento de una tienda piloto autorizada con una URL HTTPS del panel accesible desde ella.
