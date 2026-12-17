@@ -1,0 +1,49 @@
+# PrestaShop Central Manager — contexto maestro para agentes de IA
+
+Fecha de referencia: 2026-12-16. Este documento recoge decisiones conversadas con el propietario. Leer junto con `AGENTS.md` y GitHub Issue #1. Si el código contradice este documento, inspeccionar y comunicar la discrepancia; no asumir que una función está implementada.
+
+## Propósito
+Panel central para administrar inicialmente **81 tiendas PrestaShop** de varios clientes, ampliable en el futuro. Gestionar clientes, tiendas, estado de conexiones, inventario de módulos y posteriormente actualizaciones centralizadas con auditoría.
+
+## Decisiones aprobadas
+- Backend: **Symfony**, Doctrine ORM/Migrations, Symfony Security, Messenger y Scheduler. No Laravel.
+- Frontend: **Vue 3 + Tailwind CSS**.
+- Persistencia: MariaDB/MySQL.
+- Conector: módulo PHP ligero instalable en cada tienda, compatible por adaptadores y pruebas separadas con **PrestaShop 1.7, 8 y 9**.
+- Comunicación: **HTTPS**, preferiblemente polling saliente del conector para recoger trabajos; no depender de SSH, Plesk ni cPanel.
+- Repositorio privado: `ricardorosendo0/prestashop-central-manager`.
+- Desarrollo: **Codex Cloud de OpenAI**; trabajar en rama de funcionalidad, pruebas y Pull Request para revisión antes de fusionar a `main`.
+
+## Entorno de Codex Cloud (reportado por el usuario, pendiente de verificar en repositorio)
+El usuario leyó un informe de preparación con PHP 8.4, Composer 2.8, Node.js 28 y MariaDB 11.8 vía socket local. Según ese informe se probó una escritura/lectura de Symfony en MariaDB. **Esto no confirma que la aplicación completa esté implementada, ni que esas versiones estén publicadas en el repositorio.** Reutilizar el entorno si existe y comprobar compatibilidad real de las versiones antes de instalar dependencias.
+
+## Primera entrega (fase 1)
+1. Estructura reproducible de Symfony con Doctrine y MariaDB, autenticación y autorización.
+2. Modelo multi-cliente / aislamiento de datos; entidades y migraciones para usuarios, clientes, tiendas y conexiones.
+3. Dashboard con indicadores de estado y datos simulados claramente identificados hasta disponer de conexiones reales.
+4. Gestión CRUD de clientes y tiendas, actividad y auditoría.
+5. Frontend Vue 3 + Tailwind.
+6. Conector PrestaShop instalable con emparejamiento seguro, credenciales revocables, heartbeat/estado, versiones de PrestaShop/PHP e inventario de módulos instalados.
+7. Pruebas unitarias/integración, documentación de instalación, reporte de resultados y limitaciones.
+
+## Restricciones de seguridad
+- No conectar ni modificar tiendas de producción sin autorización explícita.
+- **No ejecutar actualizaciones reales de módulos durante fase 1**.
+- No subir contraseñas, tokens ni secretos al repositorio.
+- HTTPS, validación de firmas/credenciales, aislamiento de tenants, registro de acciones sensibles, idempotencia, reintentos limitados y timeouts.
+- No ejecutar comandos arbitrarios recibidos del conector o de la red.
+- La compatibilidad con cada versión de PrestaShop debe verificarse; no presumir APIs idénticas.
+
+## Desarrollo posterior, no incluido en fase 1
+Orquestación de actualizaciones de módulos con Symfony Messenger, colas, reintentos, historial de ejecución, compatibilidad y estrategias de recuperación. Diseñar extensibilidad, pero no adelantar operaciones destructivas.
+
+## Protocolo para Codex Cloud
+1. Leer `AGENTS.md`, este documento, `README.md` e Issue #1 antes de programar.
+2. Inspeccionar ramas, PRs y código existente para evitar duplicar trabajo.
+3. Confirmar qué parte del entorno está realmente lista; no reinstalar sin necesidad.
+4. Implementar por incrementos en rama nueva y ejecutar pruebas reales.
+5. Publicar PR con archivos cambiados, comandos de prueba, resultados y bloqueos.
+6. No fusionar a `main` sin revisión.
+
+## Continuidad de contexto
+Este archivo es la referencia persistente compartida entre conversaciones de ChatGPT y tareas de Codex que lean el repositorio. **No crea por sí solo un agente conectado ni inicia tareas de Codex Cloud.** Actualizarlo mediante PR cuando se aprueben nuevas decisiones de arquitectura.
