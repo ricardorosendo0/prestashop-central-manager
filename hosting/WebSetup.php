@@ -42,8 +42,12 @@ final class WebSetup
         if (!$request->isSecure()) {
             return new Response('Abre la dirección HTTPS del panel para instalarlo.', 403);
         }
-        // REMOTE_USER is set by the web server after validating directory access.
-        if ($request->server->getString('REMOTE_USER') === '') {
+        // Apache can preserve the authenticated directory user under REDIRECT_REMOTE_USER after an internal redirect.
+        $hostingUser = $request->server->getString('REMOTE_USER');
+        if ($hostingUser === '') {
+            $hostingUser = $request->server->getString('REDIRECT_REMOTE_USER');
+        }
+        if ($hostingUser === '') {
             return new Response(
                 'Protege esta carpeta desde cPanel → Privacidad del directorio y después abre el instalador con el usuario que creaste allí.',
                 403,
@@ -61,7 +65,7 @@ final class WebSetup
                 return $this->redirect($request);
             }
             if ($request->isMethod('GET')) {
-                return $this->page($request);
+                return $this->page($request, $hostingUser);
             }
             if (!$request->isMethod('POST')) {
                 return new Response('', 405, ['Allow' => 'GET, POST']);
@@ -69,18 +73,18 @@ final class WebSetup
             $data = $request->request->all();
             $token = $data['_csrf'] ?? null;
             if (!is_string($token) || !preg_match('/\A[a-f0-9]{64}\z/', $token)
-                || !hash_equals($this->signToken($request, $token), $request->cookies->getString($this->cookieName($request)))
+                || !hash_equals($this->signToken($hostingUser, $token), $request->cookies->getString($this->cookieName($request)))
             ) {
-                return $this->page($request, 'El formulario ha caducado. Vuelve a completar los datos.', 403);
+                return $this->page($request, $hostingUser, 'El formulario ha caducado. Vuelve a completar los datos.', 403);
             }
 
-            return $this->install($request, $data);
+            return $this->install($request, $hostingUser, $data);
         } finally {
             fclose($lock);
         }
     }
 
-    private function install(Request $request, #[SensitiveParameter] array $data): Response
+    private function install(Request $request, string $hostingUser, #[SensitiveParameter] array $data): Response
     {
         try {
             $name = Input::text($data, 'name', 120);
@@ -103,15 +107,15 @@ final class WebSetup
 
             return $this->redirect($request);
         } catch (BadRequestHttpException|DomainException $error) {
-            return $this->page($request, $error->getMessage(), 422);
+            return $this->page($request, $hostingUser, $error->getMessage(), 422);
         } catch (DbalException $error) {
             error_log('PCM database setup: '.$error::class);
 
-            return $this->page($request, 'Comprueba la conexión y los permisos de la base de datos. Si la instalación se interrumpió al crear las tablas, consulta la guía de recuperación.', 422);
+            return $this->page($request, $hostingUser, 'Comprueba la conexión y los permisos de la base de datos. Si la instalación se interrumpió al crear las tablas, consulta la guía de recuperación.', 422);
         } catch (Throwable $error) {
             error_log('PCM setup: '.$error::class);
 
-            return $this->page($request, 'La instalación se interrumpió. Comprueba los permisos del alojamiento y vuelve a intentarlo con los mismos datos.', 500);
+            return $this->page($request, $hostingUser, 'La instalación se interrumpió. Comprueba los permisos del alojamiento y vuelve a intentarlo con los mismos datos.', 500);
         }
     }
 
@@ -145,12 +149,12 @@ final class WebSetup
         return '__Host-pcm-setup-'.substr(hash('sha256', $request->getBasePath()), 0, 12);
     }
 
-    private function signToken(Request $request, string $token): string
+    private function signToken(string $hostingUser, string $token): string
     {
-        return hash_hmac('sha256', $token."\0".$request->server->getString('REMOTE_USER'), $this->files->csrfSecret());
+        return hash_hmac('sha256', $token."\0".$hostingUser, $this->files->csrfSecret());
     }
 
-    private function page(Request $request, string $error = '', int $status = 200): Response
+    private function page(Request $request, string $hostingUser, string $error = '', int $status = 200): Response
     {
         $token = bin2hex(random_bytes(32));
         ob_start();
@@ -164,7 +168,7 @@ final class WebSetup
         ]);
         $response->headers->setCookie(Cookie::create(
             $this->cookieName($request),
-            $this->signToken($request, $token),
+            $this->signToken($hostingUser, $token),
             secure: true,
             sameSite: Cookie::SAMESITE_STRICT,
         ));

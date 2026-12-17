@@ -9,13 +9,18 @@ El flujo funciona en la raíz del dominio y en un subdirectorio como `/central-m
 ## Instalar desde el navegador
 
 1. Descarga y extrae el ZIP en el directorio que publicará el panel. En GitHub, abre el archivo y pulsa **Download raw file**. [Paquete del panel](../dist/pcm-panel.zip)
-2. En **cPanel → Privacidad del directorio**, edita la carpeta del panel, activa la protección por contraseña y crea un usuario temporal para esa carpeta. En otro alojamiento, usa la protección de directorios del servidor web con la identidad autenticada disponible para PHP como `REMOTE_USER`.
+2. En **cPanel → Privacidad del directorio**, edita la carpeta del panel, activa la protección por contraseña y crea un usuario temporal para esa carpeta. En otro alojamiento, usa la protección de directorios del servidor web. El servidor debe pasar a PHP la identidad autenticada como `REMOTE_USER` o `REDIRECT_REMOTE_USER`.
 3. Abre la URL HTTPS del panel, por ejemplo `https://panel.example/central-manager/index.php`, e introduce en el cuadro del navegador el usuario temporal que creaste.
 4. En el asistente, introduce los datos de la base existente y los de la primera cuenta administradora. Pulsa **Instalar panel**. El asistente comprueba la conexión, aplica las migraciones y abre el inicio de sesión.
 5. Una vez que veas el inicio de sesión, desactiva la protección de la carpeta en **Privacidad del directorio**. El panel usa desde ese momento sus propias cuentas y las tiendas pueden comunicarse con el conector.
 6. Inicia sesión. Para conectar una tienda, emite un código y copia la URL HTTPS que muestra el panel. Usa el conector 0.1.1 si la URL termina en `/index.php`. [Guía del piloto](PHASE_1.md#piloto-del-conector)
 
 La instalación se realiza con el gestor de archivos y el navegador. El ZIP ya incluye las dependencias PHP y el frontend compilado.
+
+## Si aparece el aviso de Privacidad del directorio
+
+- Abre en una ventana privada la URL HTTPS exacta de `index.php`. Si el navegador no pide usuario y contraseña, revisa en cPanel que la protección esté guardada en la carpeta que contiene ese archivo. Por ejemplo, para una URL terminada en `/Data-test/index.php`, protege `Data-test` dentro de la raíz pública de ese dominio.
+- Si el navegador acepta el usuario temporal pero aparece el mismo aviso, usa el ZIP actualizado. Si el aviso persiste, pide al proveedor que compruebe que Apache pasa la identidad autenticada a PHP en `REMOTE_USER` o `REDIRECT_REMOTE_USER` para esa ruta.
 
 ## Si el asistente no abre en el computador
 
@@ -44,9 +49,11 @@ El paquete está destinado a instalaciones nuevas. Las actualizaciones sobre una
 
 En el entorno de desarrollo, ejecuta `bin/package-panel` para generar `dist/pcm-panel.zip`. Ese proceso instala las dependencias de producción desde `composer.lock`, compila el frontend desde el archivo de bloqueo de npm y verifica el ZIP. Las herramientas de compilación quedan en el entorno de desarrollo.
 
-## Validación de la versión 0.1.3
+## Validación de las versiones 0.1.3 y 0.1.4
 
 En Apache y MariaDB se comprobó el caso de una instalación anterior incompleta. Tras reemplazar el ZIP, el asistente solo abrió con la protección del directorio activa, completó el alta del administrador y permitió entrar con la cuenta del panel tras retirar la protección temporal. La suite de PHPUnit completó 15 pruebas y 142 aserciones.
+
+Con Apache y PHP 8.4 mediante PHP-FPM se verificó el acceso de la versión 0.1.3 por autenticación de directorio y se reprodujo el rechazo al simular que el PHP recibe la identidad solo como `REDIRECT_REMOTE_USER`. Con la versión 0.1.4, Chromium completó la instalación con MariaDB y el inicio de sesión posterior a la retirada de la protección. El instalador siguió exigiendo autenticación del servidor y validando el formulario. PHPUnit completó 15 pruebas y 144 aserciones.
 
 ## Validación de la versión 0.1.1
 

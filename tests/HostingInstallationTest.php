@@ -68,6 +68,7 @@ final class HostingInstallationTest extends TestCase
             self::assertSame(403, $installer->handle(Request::create('https://panel.example/', server: [
                 'PHP_AUTH_USER' => 'owner',
                 'HTTP_REMOTE_USER' => 'owner',
+                'HTTP_REDIRECT_REMOTE_USER' => 'owner',
             ]))->getStatusCode());
             self::assertDirectoryDoesNotExist($directory);
 
@@ -82,7 +83,12 @@ final class HostingInstallationTest extends TestCase
                 server: ['REMOTE_USER' => 'another-user']))->getStatusCode());
             self::assertNull($files->pending());
 
-            $valid = Request::create('https://panel.example/', 'POST', ['_csrf' => $token], $cookies, server: $server);
+            $redirected = ['REDIRECT_REMOTE_USER' => 'owner'];
+            $redirectedForm = $installer->handle(Request::create('https://panel.example/', server: $redirected));
+            self::assertSame(200, $redirectedForm->getStatusCode());
+            self::assertSame(403, $installer->handle(Request::create('https://panel.example/', 'POST', ['_csrf' => $token], $cookies,
+                server: ['REMOTE_USER' => 'another-user', ...$redirected]))->getStatusCode());
+            $valid = Request::create('https://panel.example/', 'POST', ['_csrf' => $token], $cookies, server: $redirected);
             self::assertSame(422, $installer->handle($valid)->getStatusCode());
             self::assertFalse($files->isInstalled());
         } finally {
