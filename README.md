@@ -2,7 +2,11 @@
 
 Panel para gestionar clientes, tiendas, conexiones e inventario de módulos de PrestaShop. La fase 1 incluye una aplicación Symfony con MariaDB, un frontend Vue y un conector para tiendas piloto. Consulta el [contexto del proyecto](docs/PROJECT_CONTEXT.md), las [instrucciones para agentes](AGENTS.md) y el [alcance de la fase 1](docs/PHASE_1.md).
 
-## Arranque local
+## Instalación del panel en un alojamiento
+
+El flujo previsto es subir un paquete preparado a un directorio del alojamiento, abrirlo en el navegador, conectar una base de datos existente y crear la primera cuenta administradora. El instalador web y el paquete del panel están pendientes. [Requisitos de instalación del panel](docs/PROJECT_CONTEXT.md#instalación-del-panel-central-en-el-alojamiento)
+
+## Arranque local para desarrollo
 
 Requisitos del panel: PHP 8.4 con PDO MySQL, cURL, Intl, Mbstring, XML y Zip, Composer 2, Node.js 22.12+ de la rama 22 o Node.js 24+, npm y MariaDB. En el entorno Codex Cloud ya preparado:
 
