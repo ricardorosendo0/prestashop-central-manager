@@ -1,5 +1,8 @@
 # PrestaShop Central Manager — Agent instructions
 
+## Context at the start of each task
+Read this file, `docs/PROJECT_CONTEXT.md`, `README.md` and GitHub Issue #1 before editing. Inspect the current branches and pull requests and reuse the prepared Cloud environment.
+
 ## Architecture
 - Backend: Symfony (maintained release), Doctrine ORM and Migrations, Symfony Security, Messenger and Scheduler.
 - Frontend: Vue 3 and Tailwind CSS.
