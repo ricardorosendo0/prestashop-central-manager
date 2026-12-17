@@ -34,7 +34,7 @@ Abre `http://127.0.0.1:3000/`. El comando de alta solicita la contraseña de for
 
 ## Descargar e instalar el conector
 
-El archivo `pcmconnector.zip` se instala desde el gestor de módulos de una tienda de pruebas autorizada. El mismo ZIP contiene los adaptadores para PrestaShop 1.7, 8 y 9. Descarga el ZIP dentro de **Assets**. [Versión piloto del conector](https://github.com/ricardorosendo0/prestashop-central-manager/releases/tag/connector-v0.1.0)
+El archivo `pcmconnector.zip` se instala desde el gestor de módulos de una tienda de pruebas autorizada. El mismo ZIP contiene los adaptadores para PrestaShop 1.7, 8 y 9. Abre el paquete en GitHub y usa **Download raw file**. [Paquete instalable](dist/pcmconnector.zip)
 
 Consulta los pasos para emparejar la tienda, verificar el inventario y revocar la conexión, junto con las versiones exactas que se probaron. [Guía del piloto](docs/PHASE_1.md#piloto-del-conector)
 
