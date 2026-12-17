@@ -18,7 +18,7 @@ if (empty($_SERVER['HTTPS']) || strtolower((string) $_SERVER['HTTPS']) === 'off'
 try {
     require __DIR__.'/hosting-directory.php';
     $directory = HostingDirectory::locate(__DIR__, (string) ($_SERVER['DOCUMENT_ROOT'] ?? ''));
-    $project = $directory->prepareApplication(__DIR__.'/app-package.php');
+    $project = $directory->prepareApplication(__DIR__.'/app-package.php', require __DIR__.'/app-build.php');
     require $project.'/vendor/autoload.php';
     require $project.'/hosting/SetupFiles.php';
     require $project.'/hosting/WebSetup.php';

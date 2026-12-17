@@ -36,16 +36,11 @@ final class SetupFiles
         return require $this->directory.'/active.php';
     }
 
-    public function keyPath(): string
+    public function csrfSecret(): string
     {
-        return $this->directory.'/setup-key.php';
-    }
-
-    public function key(): string
-    {
-        $path = $this->keyPath();
+        $path = $this->directory.'/setup-csrf.php';
         if (!is_file($path)) {
-            $this->write('setup-key.php', bin2hex(random_bytes(24)));
+            $this->write('setup-csrf.php', bin2hex(random_bytes(32)));
         }
 
         return require $path;
@@ -69,6 +64,7 @@ final class SetupFiles
             throw new RuntimeException('Cannot activate the panel.');
         }
         @unlink($this->directory.'/setup-key.php');
+        @unlink($this->directory.'/setup-csrf.php');
     }
 
     private function write(string $name, #[SensitiveParameter] string|array $value): void

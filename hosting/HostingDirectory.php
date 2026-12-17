@@ -46,9 +46,12 @@ final class HostingDirectory
         return $this->root.'/hosting';
     }
 
-    public function prepareApplication(string $package): string
+    public function prepareApplication(string $package, string $revision): string
     {
-        $application = $this->root.'/app';
+        if (!preg_match('/\A[a-f0-9]{16}\z/', $revision)) {
+            throw new RuntimeException('Invalid panel package revision.');
+        }
+        $application = $this->root.'/app-'.$revision;
         if (is_dir($application)) {
             return $application;
         }
@@ -73,7 +76,9 @@ final class HostingDirectory
         $staging = $this->root.'/extract-'.bin2hex(random_bytes(8));
         mkdir($staging, 0700);
         try {
-            define('PCM_LOAD_PACKAGE', true);
+            if (!defined('PCM_LOAD_PACKAGE')) {
+                define('PCM_LOAD_PACKAGE', true);
+            }
             foreach (require $package as $relative => $encoded) {
                 $path = $staging.'/'.$relative;
                 $parent = dirname($path);

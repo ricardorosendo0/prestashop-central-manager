@@ -30,7 +30,7 @@ El usuario leyó un informe de preparación con PHP 8.4, Composer 2.8, Node.js 2
 
 El panel debe distribuirse como un paquete listo para subir a un directorio del alojamiento, con las dependencias PHP y el frontend compilado incluidos. La instalación debe poder completarse desde el navegador, sin SSH, terminal, Composer ni npm en el servidor.
 
-1. Subir y extraer el paquete en el directorio elegido y abrir la URL correspondiente. El panel debe funcionar también bajo una ruta como `/central-manager/`.
+1. Subir y extraer el paquete en el directorio elegido, proteger temporalmente esa carpeta con la autenticación del alojamiento y abrir su URL HTTPS. El panel debe funcionar también bajo una ruta como `/central-manager/`.
 2. Introducir los datos de conexión a una base MariaDB o MySQL ya creada. El asistente debe comprobar la conexión y aplicar las migraciones.
 3. Crear la primera cuenta administradora desde el asistente e iniciar sesión en el panel. Tras completarse la instalación, el asistente debe quedar cerrado y la configuración privada debe quedar fuera del acceso web.
 

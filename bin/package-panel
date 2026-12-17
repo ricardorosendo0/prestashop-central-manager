@@ -23,7 +23,9 @@ cp hosting/{SetupFiles.php,WebSetup.php,setup-form.php} "$app/hosting/"
 cp hosting/index.php "$stage/index.php"
 cp hosting/HostingDirectory.php "$stage/hosting-directory.php"
 php hosting/bundle.php "$app" > "$stage/app-package.php"
+php -r 'echo "<?php return ", var_export(substr(hash_file("sha256", $argv[1]), 0, 16), true), ";\n";' \
+  "$stage/app-package.php" > "$stage/app-build.php"
 
-(cd "$stage" && zip -qr "$stage/panel.zip" index.php hosting-directory.php app-package.php build)
+(cd "$stage" && zip -qr "$stage/panel.zip" index.php hosting-directory.php app-package.php app-build.php build)
 unzip -tq "$stage/panel.zip"
 mv -f "$stage/panel.zip" dist/pcm-panel.zip

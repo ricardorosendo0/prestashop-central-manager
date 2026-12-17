@@ -9,10 +9,11 @@ El flujo funciona en la raíz del dominio y en un subdirectorio como `/central-m
 ## Instalar desde el navegador
 
 1. Descarga y extrae el ZIP en el directorio que publicará el panel. En GitHub, abre el archivo y pulsa **Download raw file**. [Paquete del panel](../dist/pcm-panel.zip)
-2. Abre la URL HTTPS del panel, por ejemplo `https://panel.example/central-manager/index.php`. El asistente indica la ruta a la clave de instalación. Abre ese archivo privado desde el gestor de archivos del alojamiento y copia la clave. Así se acredita el control del alojamiento antes de habilitar el primer administrador.
-3. Introduce el servidor, puerto, nombre de la base y credenciales. Crea la organización inicial y su administrador en el mismo formulario.
-4. Pulsa **Instalar panel**. Se comprueba la conexión, se aplican las migraciones y se abre el inicio de sesión. La instalación elimina la clave y cierra el asistente.
-5. Inicia sesión. Para conectar una tienda, emite un código y copia la URL HTTPS que muestra el panel. Usa el conector 0.1.1 si la URL termina en `/index.php`. [Guía del piloto](PHASE_1.md#piloto-del-conector)
+2. En **cPanel → Privacidad del directorio**, edita la carpeta del panel, activa la protección por contraseña y crea un usuario temporal para esa carpeta. En otro alojamiento, usa la protección de directorios del servidor web con la identidad autenticada disponible para PHP como `REMOTE_USER`.
+3. Abre la URL HTTPS del panel, por ejemplo `https://panel.example/central-manager/index.php`, e introduce en el cuadro del navegador el usuario temporal que creaste.
+4. En el asistente, introduce los datos de la base existente y los de la primera cuenta administradora. Pulsa **Instalar panel**. El asistente comprueba la conexión, aplica las migraciones y abre el inicio de sesión.
+5. Una vez que veas el inicio de sesión, desactiva la protección de la carpeta en **Privacidad del directorio**. El panel usa desde ese momento sus propias cuentas y las tiendas pueden comunicarse con el conector.
+6. Inicia sesión. Para conectar una tienda, emite un código y copia la URL HTTPS que muestra el panel. Usa el conector 0.1.1 si la URL termina en `/index.php`. [Guía del piloto](PHASE_1.md#piloto-del-conector)
 
 La instalación se realiza con el gestor de archivos y el navegador. El ZIP ya incluye las dependencias PHP y el frontend compilado.
 
@@ -20,7 +21,8 @@ La instalación se realiza con el gestor de archivos y el navegador. El ZIP ya i
 
 - Extrae el ZIP dentro de una carpeta servida por PHP. Abre `https://localhost/central-manager/index.php` o la URL HTTPS que corresponda a tu carpeta.
 - Si ves «El panel requiere PHP 8.4 con PDO MySQL», revisa la versión de PHP que usa tu servidor web y comprueba que tenga habilitado el controlador PDO MySQL.
-- Si ves el aviso del directorio privado, comprueba que PHP pueda escribir junto a la raíz web. En XAMPP para Windows, si la raíz web es `C:\xampp\htdocs`, el instalador crea su carpeta privada dentro de `C:\xampp`. Usa el ZIP corregido v0.1.2 o posterior y busca en ese directorio la clave indicada por el asistente.
+- Si ves el aviso del directorio privado, comprueba que PHP pueda escribir junto a la raíz web. En XAMPP para Windows, si la raíz web es `C:\xampp\htdocs`, el instalador crea su carpeta privada dentro de `C:\xampp`.
+- Si un ZIP anterior dejó la instalación a medias, extrae el nuevo paquete en la misma carpeta y vuelve a abrir `index.php` después de activar la protección del directorio. El asistente reutiliza la configuración pendiente si vuelves a indicar la misma conexión.
 
 ## Probar dos tiendas en el mismo computador
 
@@ -41,6 +43,10 @@ El paquete está destinado a instalaciones nuevas. Las actualizaciones sobre una
 ## Preparar el ZIP desde el código fuente
 
 En el entorno de desarrollo, ejecuta `bin/package-panel` para generar `dist/pcm-panel.zip`. Ese proceso instala las dependencias de producción desde `composer.lock`, compila el frontend desde el archivo de bloqueo de npm y verifica el ZIP. Las herramientas de compilación quedan en el entorno de desarrollo.
+
+## Validación de la versión 0.1.3
+
+En Apache y MariaDB se comprobó el caso de una instalación anterior incompleta. Tras reemplazar el ZIP, el asistente solo abrió con la protección del directorio activa, completó el alta del administrador y permitió entrar con la cuenta del panel tras retirar la protección temporal. La suite de PHPUnit completó 15 pruebas y 142 aserciones.
 
 ## Validación de la versión 0.1.1
 

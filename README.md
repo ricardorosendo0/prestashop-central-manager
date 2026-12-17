@@ -4,7 +4,7 @@ Panel para gestionar clientes, tiendas, conexiones e inventario de módulos de P
 
 ## Instalación del panel en un alojamiento
 
-Descarga y extrae `pcm-panel.zip` en el directorio del alojamiento. Abre su URL HTTPS y completa el asistente para conectar una base MySQL o MariaDB existente y crear la primera cuenta administradora. El paquete incluye las dependencias PHP y el frontend compilado. [Paquete del panel](dist/pcm-panel.zip) · [Guía de instalación](docs/PANEL_INSTALLATION.md)
+Descarga y extrae `pcm-panel.zip` en el directorio del alojamiento. Protege temporalmente esa carpeta con la autenticación del alojamiento, abre su URL HTTPS y completa el asistente para conectar una base MySQL o MariaDB existente y crear la primera cuenta administradora. El paquete incluye las dependencias PHP y el frontend compilado. [Paquete del panel](dist/pcm-panel.zip) · [Guía de instalación](docs/PANEL_INSTALLATION.md)
 
 ## Arranque local para desarrollo
 

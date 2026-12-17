@@ -9,7 +9,7 @@
 body {font:16px system-ui,sans-serif;background:#f1f5f9;color:#0f172a;margin:0;padding:1.25rem}
 main {max-width:42rem;margin:2rem auto;background:#fff;border:1px solid #cbd5e1;border-radius:1rem;padding:clamp(1rem,5vw,2.5rem)}
 h1 {margin-top:0;font-size:1.75rem}
-p {line-height:1.5} code {overflow-wrap:anywhere}
+p {line-height:1.5}
 fieldset {margin:1.5rem 0;padding:1rem;border:1px solid #cbd5e1;border-radius:.6rem}
 legend,label {font-weight:600} label {display:block;margin:.65rem 0}
 input {display:block;border:1px solid #64748b;border-radius:.35rem;width:100%;padding:.55rem;margin-top:.25rem;font:inherit;color:inherit}
@@ -21,12 +21,12 @@ button {background:#115e59;color:#fff;border:0;border-radius:.5rem;padding:.65re
 <body>
 <main>
 <h1>Instalar PrestaShop Central Manager</h1>
-<p>Desde el gestor de archivos del alojamiento, abre <code><?= htmlspecialchars($keyFile, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></code> y copia la clave para confirmar que administras este directorio.</p>
+<p>Introduce los datos de tu base de datos y crea la primera cuenta administradora.</p>
 <?php if ($error !== ''): ?>
 <p role="alert"><?= htmlspecialchars($error, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></p>
 <?php endif; ?>
 <form method="post">
-<label>Clave de instalación <input name="key" type="password" autocomplete="off" required></label>
+<input type="hidden" name="_csrf" value="<?= $token ?>">
 <fieldset>
 <legend>Base de datos existente</legend>
 <label>Servidor <input name="host" value="localhost" maxlength="253" required></label>

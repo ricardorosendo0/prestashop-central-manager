@@ -10,6 +10,7 @@ use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 require_once dirname(__DIR__).'/hosting/SetupFiles.php';
 require_once dirname(__DIR__).'/hosting/WebSetup.php';
@@ -64,16 +65,24 @@ final class HostingInstallationTest extends TestCase
 
         try {
             self::assertSame(403, $installer->handle(Request::create('http://panel.example/'))->getStatusCode());
+            self::assertSame(403, $installer->handle(Request::create('https://panel.example/', server: [
+                'PHP_AUTH_USER' => 'owner',
+                'HTTP_REMOTE_USER' => 'owner',
+            ]))->getStatusCode());
             self::assertDirectoryDoesNotExist($directory);
 
-            $form = $installer->handle(Request::create('https://panel.example/'));
+            $server = ['REMOTE_USER' => 'owner'];
+            $form = $installer->handle(Request::create('https://panel.example/', server: $server));
             self::assertSame(200, $form->getStatusCode());
-            self::assertFileExists($files->keyPath());
-            self::assertStringNotContainsString($files->key(), $form->getContent());
-            self::assertSame(403, $installer->handle(Request::create('https://panel.example/', 'POST', ['key' => 'wrong']))->getStatusCode());
+            self::assertStringNotContainsString('Clave de instalación', $form->getContent());
+            self::assertFileDoesNotExist($directory.'/setup-key.php');
+            [$token, $cookies] = $this->formCredentials($form);
+            self::assertSame(403, $installer->handle(Request::create('https://panel.example/', 'POST', ['_csrf' => $token], server: $server))->getStatusCode());
+            self::assertSame(403, $installer->handle(Request::create('https://panel.example/', 'POST', ['_csrf' => $token], $cookies,
+                server: ['REMOTE_USER' => 'another-user']))->getStatusCode());
             self::assertNull($files->pending());
 
-            $valid = Request::create('https://panel.example/', 'POST', ['key' => $files->key()]);
+            $valid = Request::create('https://panel.example/', 'POST', ['_csrf' => $token], $cookies, server: $server);
             self::assertSame(422, $installer->handle($valid)->getStatusCode());
             self::assertFalse($files->isInstalled());
         } finally {
@@ -134,24 +143,26 @@ final class HostingInstallationTest extends TestCase
 
         try {
             $url = 'https://panel.example/';
-            $installer->handle(Request::create($url));
+            $authenticated = ['REMOTE_USER' => 'owner'];
+            [$token, $cookies] = $this->formCredentials($installer->handle(Request::create($url, server: $authenticated)));
             $pending = ['dsn' => 'mysql://incomplete@localhost/previous', 'secret' => bin2hex(random_bytes(32))];
             $files->prepare($pending);
             $data = [
-                'key' => $files->key(), 'host' => $params['host'], 'port' => (string) ($params['port'] ?? 3306),
+                '_csrf' => $token, 'host' => $params['host'], 'port' => (string) ($params['port'] ?? 3306),
                 'database' => $params['dbname'], 'db_user' => $params['user'], 'db_password' => $params['password'] ?? '',
                 'name' => 'Recovery fixture', 'email' => 'recovery@example.test', 'password' => 'recovery password phrase',
             ];
-            $occupied = $installer->handle(Request::create($url, 'POST', $data));
+            $occupied = $installer->handle(Request::create($url, 'POST', $data, $cookies, server: $authenticated));
             self::assertSame(422, $occupied->getStatusCode());
             self::assertStringContainsString('Selecciona una base de datos vacía', $occupied->getContent());
             self::assertSame($pending, $files->pending());
 
             $data['database'] = $replacement;
-            self::assertSame(303, $installer->handle(Request::create($url, 'POST', $data))->getStatusCode());
+            [$data['_csrf'], $cookies] = $this->formCredentials($occupied);
+            self::assertSame(303, $installer->handle(Request::create($url, 'POST', $data, $cookies, server: $authenticated))->getStatusCode());
             self::assertTrue($files->isInstalled());
             self::assertNull($files->pending());
-            self::assertFileDoesNotExist($files->keyPath());
+            self::assertFileDoesNotExist($directory.'/setup-csrf.php');
             self::assertSame($data['email'], $database->fetchOne('SELECT email FROM '.$replacement.'.app_user'));
             self::assertSame(0, (int) $database->fetchOne('SELECT COUNT(*) FROM app_user WHERE email = ?', [$data['email']]));
         } finally {
@@ -160,5 +171,36 @@ final class HostingInstallationTest extends TestCase
             (new Filesystem())->remove($directory);
             $database->executeStatement('DROP DATABASE '.$replacement);
         }
+    }
+
+    public function testNewPackageUsesFreshApplicationFilesWithExistingPrivateState(): void
+    {
+        $filesystem = new Filesystem();
+        $root = __DIR__.'/../var/test-package-'.bin2hex(random_bytes(8));
+        $fixture = $root.'/fixture.php';
+        $legacy = $root.'/app/legacy.txt';
+        try {
+            $filesystem->dumpFile($legacy, 'old code');
+            $filesystem->dumpFile($fixture, '<?php return '.var_export(['index.txt' => base64_encode('new code')], true).';');
+            $directory = new \HostingDirectory($root);
+            $app = $directory->prepareApplication($fixture, '0123456789abcdef');
+            self::assertSame('new code', file_get_contents($app.'/index.txt'));
+            self::assertFileExists($legacy);
+            self::assertSame($app, $directory->prepareApplication($fixture, '0123456789abcdef'));
+            self::assertSame($root.'/hosting', $directory->setupPath());
+        } finally {
+            $filesystem->remove($root);
+        }
+    }
+
+    private function formCredentials(Response $form): array
+    {
+        self::assertMatchesRegularExpression('/name="_csrf" value="[a-f0-9]{64}"/', $form->getContent());
+        preg_match('/name="_csrf" value="([a-f0-9]{64})"/', $form->getContent(), $matches);
+        $cookie = $form->headers->getCookies()[0];
+        self::assertTrue($cookie->isSecure());
+        self::assertTrue($cookie->isHttpOnly());
+
+        return [$matches[1], [$cookie->getName() => $cookie->getValue()]];
     }
 }

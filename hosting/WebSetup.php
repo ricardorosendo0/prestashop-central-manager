@@ -4,6 +4,7 @@ use App\Installation\DatabaseSetup;
 use App\Kernel;
 use App\Service\Input;
 use Doctrine\DBAL\Exception as DbalException;
+use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -41,26 +42,36 @@ final class WebSetup
         if (!$request->isSecure()) {
             return new Response('Abre la dirección HTTPS del panel para instalarlo.', 403);
         }
+        // REMOTE_USER is set by the web server after validating directory access.
+        if ($request->server->getString('REMOTE_USER') === '') {
+            return new Response(
+                'Protege esta carpeta desde cPanel → Privacidad del directorio y después abre el instalador con el usuario que creaste allí.',
+                403,
+                ['Cache-Control' => 'no-store'],
+            );
+        }
 
         $lock = $this->files->lock();
         if ($lock === null) {
-            return $this->page('Hay otra instalación en curso. Vuelve a intentarlo en unos segundos.', 409);
+            return new Response('Hay otra instalación en curso. Vuelve a intentarlo en unos segundos.', 409, ['Cache-Control' => 'no-store']);
         }
 
         try {
             if ($this->files->isInstalled()) {
                 return $this->redirect($request);
             }
-            $key = $this->files->key();
             if ($request->isMethod('GET')) {
-                return $this->page('');
+                return $this->page($request);
             }
             if (!$request->isMethod('POST')) {
                 return new Response('', 405, ['Allow' => 'GET, POST']);
             }
             $data = $request->request->all();
-            if (!is_string($data['key'] ?? null) || !hash_equals($key, trim($data['key']))) {
-                return $this->page('La clave de instalación no es válida.', 403);
+            $token = $data['_csrf'] ?? null;
+            if (!is_string($token) || !preg_match('/\A[a-f0-9]{64}\z/', $token)
+                || !hash_equals($this->signToken($request, $token), $request->cookies->getString($this->cookieName($request)))
+            ) {
+                return $this->page($request, 'El formulario ha caducado. Vuelve a completar los datos.', 403);
             }
 
             return $this->install($request, $data);
@@ -92,15 +103,15 @@ final class WebSetup
 
             return $this->redirect($request);
         } catch (BadRequestHttpException|DomainException $error) {
-            return $this->page($error->getMessage(), 422);
+            return $this->page($request, $error->getMessage(), 422);
         } catch (DbalException $error) {
             error_log('PCM database setup: '.$error::class);
 
-            return $this->page('Comprueba la conexión y los permisos de la base de datos. Si la instalación se interrumpió al crear las tablas, consulta la guía de recuperación.', 422);
+            return $this->page($request, 'Comprueba la conexión y los permisos de la base de datos. Si la instalación se interrumpió al crear las tablas, consulta la guía de recuperación.', 422);
         } catch (Throwable $error) {
             error_log('PCM setup: '.$error::class);
 
-            return $this->page('La instalación se interrumpió. Comprueba los permisos del alojamiento y vuelve a intentarlo con los mismos datos.', 500);
+            return $this->page($request, 'La instalación se interrumpió. Comprueba los permisos del alojamiento y vuelve a intentarlo con los mismos datos.', 500);
         }
     }
 
@@ -123,21 +134,41 @@ final class WebSetup
 
     private function redirect(Request $request): RedirectResponse
     {
-        return new RedirectResponse($request->getBasePath().'/index.php', 303, ['Cache-Control' => 'no-store']);
+        $response = new RedirectResponse($request->getBasePath().'/index.php', 303, ['Cache-Control' => 'no-store']);
+        $response->headers->clearCookie($this->cookieName($request), '/', secure: true, sameSite: Cookie::SAMESITE_STRICT);
+
+        return $response;
     }
 
-    private function page(string $error, int $status = 200): Response
+    private function cookieName(Request $request): string
     {
-        $keyPath = $this->files->keyPath();
-        $keyFile = basename(dirname($keyPath, 2)).'/hosting/setup-key.php';
+        return '__Host-pcm-setup-'.substr(hash('sha256', $request->getBasePath()), 0, 12);
+    }
+
+    private function signToken(Request $request, string $token): string
+    {
+        return hash_hmac('sha256', $token."\0".$request->server->getString('REMOTE_USER'), $this->files->csrfSecret());
+    }
+
+    private function page(Request $request, string $error = '', int $status = 200): Response
+    {
+        $token = bin2hex(random_bytes(32));
         ob_start();
         require __DIR__.'/setup-form.php';
 
-        return new Response(ob_get_clean(), $status, [
+        $response = new Response(ob_get_clean(), $status, [
             'Cache-Control' => 'no-store',
             'Referrer-Policy' => 'no-referrer',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         ]);
+        $response->headers->setCookie(Cookie::create(
+            $this->cookieName($request),
+            $this->signToken($request, $token),
+            secure: true,
+            sameSite: Cookie::SAMESITE_STRICT,
+        ));
+
+        return $response;
     }
 }

@@ -4,6 +4,8 @@
 
 Symfony 7.4 LTS sirve la API y la compilación Vue 3 desde el mismo origen. Doctrine ORM mantiene usuarios, organizaciones, clientes, tiendas, conexiones y actividad en MariaDB. La primera migración crea el esquema. Messenger y Scheduler quedan habilitados en el contenedor para la evolución del proyecto. El inventario inicial se procesa en la solicitud de la tienda.
 
+La instalación del panel se completa por HTTPS desde una carpeta protegida temporalmente por el servidor web. Tras crear el primer administrador, se puede desactivar esa protección para que el panel y los conectores usen sus credenciales propias. [Guía de instalación del panel](PANEL_INSTALLATION.md)
+
 - Un administrador opera dentro de su organización. Puede crear, editar y eliminar clientes y tiendas, gestionar cuentas de cliente, emitir códigos y revocar conexiones.
 - Las cuentas de cliente solo pueden consultar las tiendas, el inventario y la actividad de su cliente. Las respuestas de gestión no contienen hashes ni credenciales.
 - Las contraseñas se almacenan con el hasher de Symfony. El inicio de sesión tiene protección CSRF y límites de intentos. Las escrituras del panel requieren autorización y un token CSRF de la sesión.
