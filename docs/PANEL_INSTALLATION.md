@@ -22,6 +22,14 @@ La instalación se realiza con el gestor de archivos y el navegador. El ZIP ya i
 - Abre en una ventana privada la URL HTTPS exacta de `index.php`. Si el navegador no pide usuario y contraseña, revisa en cPanel que la protección esté guardada en la carpeta que contiene ese archivo. Por ejemplo, para una URL terminada en `/Data-test/index.php`, protege `Data-test` dentro de la raíz pública de ese dominio.
 - Si el navegador acepta el usuario temporal pero aparece el mismo aviso, usa el ZIP actualizado. Si el aviso persiste, pide al proveedor que compruebe que Apache pasa la identidad autenticada a PHP en `REMOTE_USER` o `REDIRECT_REMOTE_USER` para esa ruta.
 
+## Si la pantalla queda en blanco después de instalar
+
+El ZIP 0.1.4 podía dejar los recursos de la interfaz con permisos de solo propietario. En ese caso el servidor devuelve la página, pero el navegador recibe HTTP 403 al pedir el JavaScript o el CSS.
+
+1. Desde el **Administrador de archivos** de cPanel, reemplaza la carpeta pública `build` por la del ZIP del panel 0.1.5 o posterior. Conserva la base de datos y la carpeta privada `.pcm-panel-…`.
+2. Si cPanel conserva los permisos de los archivos anteriores, usa **Cambiar permisos**. Comprueba que `build` y `build/assets` tengan `0755` y los archivos `.js` y `.css` tengan `0644`.
+3. Abre de nuevo la URL del panel en una ventana privada. Si sigue en blanco, consulta **cPanel → Métricas → Errores** y revisa la solicitud a `build/assets/` en la pestaña **Red** del navegador.
+
 ## Si el asistente no abre en el computador
 
 - Extrae el ZIP dentro de una carpeta servida por PHP. Abre `https://localhost/central-manager/index.php` o la URL HTTPS que corresponda a tu carpeta.
@@ -48,6 +56,10 @@ El paquete está destinado a instalaciones nuevas. Las actualizaciones sobre una
 ## Preparar el ZIP desde el código fuente
 
 En el entorno de desarrollo, ejecuta `bin/package-panel` para generar `dist/pcm-panel.zip`. Ese proceso instala las dependencias de producción desde `composer.lock`, compila el frontend desde el archivo de bloqueo de npm y verifica el ZIP. Las herramientas de compilación quedan en el entorno de desarrollo.
+
+## Validación de la versión 0.1.5
+
+Los ZIP del panel y del conector asignan permisos `0755` a los directorios y `0644` a los archivos. En Apache con PHP-FPM, los recursos estáticos de la versión 0.1.4 devolvieron HTTP 403 al conservar los permisos del ZIP. Los de la versión 0.1.5 devolvieron HTTP 200 y Chromium completó la instalación con MariaDB y el inicio de sesión tras retirar la protección temporal. PHPUnit completó 15 pruebas con 144 aserciones.
 
 ## Validación de las versiones 0.1.3 y 0.1.4
 
