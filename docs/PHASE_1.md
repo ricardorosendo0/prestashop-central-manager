@@ -26,12 +26,18 @@ La comunicación la inicia la tienda hacia el panel. El cliente valida TLS, limi
 
 ## Compatibilidad y validación
 
-| Plataforma | Código fuente inspeccionado | Prueba automatizada | Instalación piloto |
+| PrestaShop | PHP en el laboratorio | Módulos reportados | Validación del conector |
 | --- | --- | --- | --- |
-| PrestaShop 1.7 | 1.7.8.11 | Adaptador con API simulada | Pendiente |
-| PrestaShop 8 | 8.2.6 | Adaptador con API simulada | Pendiente |
-| PrestaShop 9 | 9.0.0 | Adaptador con API simulada | Pendiente |
+| 1.7.8.11 | 7.4.33 | 55 | Instalación, emparejamiento HTTPS, sondeo y revocación aprobados |
+| 8.2.6 | 8.1.34 | 67 | Instalación, emparejamiento HTTPS, sondeo y revocación aprobados |
+| 9.0.0 | 8.4.28 | 77 | Instalación, emparejamiento HTTPS, sondeo y revocación aprobados |
 
 Las tres variantes consultan las APIs públicas `Module::getModulesInstalled()` e `isEnabled()`. Los adaptadores se seleccionan por línea de PrestaShop y los juegos de prueba se ejecutan por separado. El módulo piloto solo admite una tienda por instalación; multitienda y los trabajos de actualización se reservan para fases posteriores.
 
-La suite comprueba autenticación, CSRF, CRUD, separación entre organizaciones y clientes, emparejamiento, inventario, reintentos y revocación contra MariaDB. También valida el cifrado local y el rechazo de una URL de panel HTTP. Para cerrar la validación piloto se necesita acceso autorizado a instalaciones de pruebas de PrestaShop 1.7, 8 y 9 y una URL HTTPS del panel accesible desde ellas.
+El laboratorio de Codex Cloud usó las imágenes oficiales de PrestaShop, una base MariaDB 11.8 por tienda y un panel Symfony servido por Apache con TLS. Como el entorno restringía el acceso al servidor de traducciones, las tiendas se instalaron con el catálogo inglés incluido en las imágenes. Se extrajo el ZIP y se instaló con `bin/console prestashop:module install pcmconnector`. La prueba llamó al controlador de configuración del módulo para emparejar y ejecutó `modules/pcmconnector/bin/poll.php` dos veces con un certificado de laboratorio verificado.
+
+El panel mostró el estado en línea, las versiones y el inventario. Dos sondeos con inventario idéntico generaron una sola entrada de actividad. Tras la revocación, el siguiente sondeo recibió HTTP 401 y el panel retiró el inventario. En PrestaShop 8 también se comprobó que la desinstalación eliminaba la credencial local.
+
+La suite de PHPUnit pasó 8 pruebas con 91 aserciones contra MariaDB. Abarca autenticación, CSRF, CRUD, separación entre organizaciones y clientes, emparejamiento, inventario, reintentos y revocación. También valida los adaptadores con una API simulada, el cifrado local y el rechazo de una URL de panel HTTP.
+
+Queda por validar el flujo en el alojamiento de una tienda piloto autorizada con una URL HTTPS del panel accesible desde ella.
