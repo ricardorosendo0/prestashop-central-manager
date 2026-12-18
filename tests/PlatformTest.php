@@ -239,10 +239,29 @@ final class PlatformTest extends WebTestCase
         $attempt = bin2hex(random_bytes(16));
         $claim = ['attempt' => $attempt, 'sha256' => $hash, 'name' => 'sample', 'version' => '1.1.0', 'installed' => '1.0.0'];
         $remote = "$connector/updates/$id";
+        $queue = "$connector/updates/queue";
+        $checkQueue = $version === '8.2.6';
+        if ($checkQueue) {
+            self::assertSame([], $this->request($browser, 'POST', $queue, 200, ['after' => 0], token: $token)['plans']);
+            $this->request($browser, 'POST', $queue, 401, ['after' => 0], token: bin2hex(random_bytes(32)));
+        }
         $this->request($browser, 'POST', "$remote/claim", 409, $claim, token: $token);
         $this->request($browser, 'POST', "$path/$id/approve-zip", 403, ['sha256' => $hash]);
         self::assertSame('queued', $this->request($browser, 'POST', "$path/$id/approve-zip", 200, ['sha256' => $hash], $csrf)['status']);
         $this->request($browser, 'POST', "$path/$id/approve-zip", 200, ['sha256' => $hash], $csrf);
+        if ($checkQueue) {
+            self::assertSame([['id' => $id, 'sha256' => $hash]], $this->request($browser, 'POST', $queue, 200, ['after' => 0], token: $token)['plans']);
+            self::assertSame([], $this->request($browser, 'POST', $queue, 200, ['after' => $id], token: $token)['plans']);
+            self::assertSame($hash.'.zip', $this->request($browser, 'GET', $path, 200)[0]['packageFilename']);
+            $otherShop = $this->request($browser, 'POST', '/api/shops', 201, [
+                'clientId' => $client, 'name' => 'Other pilot', 'url' => 'https://other.example',
+            ], $csrf)['id'];
+            $otherPair = $this->request($browser, 'POST', "/api/shops/$otherShop/connection", 201, csrf: $csrf);
+            $otherToken = bin2hex(random_bytes(32));
+            $otherConnector = '/api/connector/'.$otherPair['id'];
+            $this->request($browser, 'POST', "$otherConnector/pair", 200, ['code' => $otherPair['code']], token: $otherToken);
+            self::assertSame([], $this->request($browser, 'POST', "$otherConnector/updates/queue", 200, ['after' => 0], token: $otherToken)['plans']);
+        }
         $this->request($browser, 'POST', "$remote/claim", 401, $claim, token: bin2hex(random_bytes(32)));
         $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'sha256' => hash('sha256', 'different')], token: $token);
         $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'version' => '1.2.0'], token: $token);
@@ -250,16 +269,25 @@ final class PlatformTest extends WebTestCase
         $this->request($browser, 'POST', "$remote/prepare", 200, $claim, token: $token);
         $this->request($browser, 'POST', "$remote/prepare", 200, $claim, token: $token);
         self::assertSame('ready', $this->request($browser, 'GET', $path, 200)[0]['status']);
+        if ($checkQueue) {
+            self::assertSame([], $this->request($browser, 'POST', $queue, 200, ['after' => 0], token: $token)['plans']);
+        }
         $this->request($browser, 'POST', "$remote/claim", 409, $claim, token: $token);
         $this->request($browser, 'POST', "$path/$id/dispatch", 403, []);
         self::assertFalse($this->request($browser, 'POST', "$remote/dispatch-status", 200, ['attempt' => $attempt], token: $token)['dispatched']);
         $this->request($browser, 'POST', "$path/$id/dispatch", 204, [], $csrf);
         $this->request($browser, 'POST', "$path/$id/dispatch", 204, [], $csrf);
         self::assertTrue($this->request($browser, 'POST', "$remote/dispatch-status", 200, ['attempt' => $attempt], token: $token)['dispatched']);
+        if ($checkQueue) {
+            self::assertSame([['id' => $id, 'sha256' => $hash]], $this->request($browser, 'POST', $queue, 200, ['after' => 0], token: $token)['plans']);
+        }
         $this->request($browser, 'POST', "$remote/prepare", 200, $claim, token: $token);
         $this->request($browser, 'POST', "$remote/prepare", 409, [...$claim, 'attempt' => str_repeat('a', 32)], token: $token);
         $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'attempt' => str_repeat('a', 32)], token: $token);
         $this->request($browser, 'POST', "$remote/claim", 200, $claim, token: $token);
+        if ($checkQueue) {
+            self::assertSame([], $this->request($browser, 'POST', $queue, 200, ['after' => 0], token: $token)['plans']);
+        }
         $this->request($browser, 'POST', "$remote/claim", 200, $claim, token: $token);
         $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'attempt' => bin2hex(random_bytes(16))], token: $token);
         $this->request($browser, 'DELETE', "$path/$id", 409, csrf: $csrf);

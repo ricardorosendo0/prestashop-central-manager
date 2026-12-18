@@ -31,19 +31,32 @@ El inicio se controla desde el panel en este modo. El navegador de la tienda man
 
 ### Ejecución sin pestaña abierta
 
-El conector 0.2.8 incluye un proceso de consola para tiendas de pruebas en PrestaShop 1.7.8.11, 8.2.6 y 9.2.2. Se ejecuta con la cuenta del sistema que administra los archivos de PrestaShop. Requiere una tienda emparejada en mantenimiento, una copia actual y el ZIP autorizado guardado en un directorio privado fuera de la tienda. El panel sigue usando el mismo flujo web de aprobación.
+El conector 0.2.9 permite configurar **una tarea programada por tienda** para atender varios planes desde el panel. El proceso de consola está disponible para instalaciones de una sola tienda en PrestaShop 1.7.8.11, 8.2.6 y 9.2.2. Requiere que la tienda esté emparejada y en mantenimiento, y que tengas una copia actual. Actualiza el panel y el conector a los ZIP de esta fase antes de habilitar la tarea. La tarea se ejecuta con la cuenta del sistema que administra los archivos de PrestaShop.
 
-Configura una tarea programada **en el alojamiento de la tienda** para ejecutar el proceso con el ID del plan y la ruta absoluta del archivo. En alojamientos con cPanel se puede hacer desde **Tareas cron**.
+1. Crea una carpeta privada fuera del directorio web y de la instalación de PrestaShop.
+2. En el alojamiento de la tienda, configura la tarea una sola vez. En cPanel puedes hacerlo en **Tareas cron**. Usa la ruta del PHP correspondiente a esa tienda y sustituye las dos rutas del ejemplo.
+
+   ```sh
+   /usr/bin/php /ruta/tienda/modules/pcmconnector/bin/module-worker.php --directory /ruta/privada/paquetes --backup-ready
+   ```
+
+3. Con la tienda en línea y un inventario reciente, entra en **Tiendas → Actualizaciones**, crea los planes de módulos y autoriza sus ZIP. Activa el mantenimiento antes de ejecutar la tarea. Sube ese mismo archivo a la carpeta privada con el nombre que muestra el panel, formado por su SHA-256 y la extensión `.zip`.
+4. Cuando el próximo ciclo marque **Tienda lista**, pulsa **Ejecutar**. El siguiente ciclo aplica el plan y publica el resultado. El panel y el conector comprueban la huella y el conector ejecuta como máximo un plan por ciclo.
+5. Repite desde el paso 3 para cada actualización. Puedes retirar los ZIP de los planes terminados. Detén la tarea al salir de mantenimiento y vuelve a comprobar la copia antes de reanudarla.
+
+Si la tarea detecta un ZIP cuyo contenido no coincide con su nombre, revisa su salida y reemplaza el archivo. La orden queda pendiente de un ZIP válido y de una autorización vigente. Un ciclo sin ZIP disponible solo envía el inventario. El proceso omite planes vencidos y espera mientras la tienda tenga una ejecución o revisión pendiente.
+
+El modo anterior sigue disponible para ejecutar la tarea con un solo plan y su ZIP explícito.
 
 ```sh
 /usr/bin/php /ruta/tienda/modules/pcmconnector/bin/module-worker.php ID_DEL_PLAN /ruta/privada/modulo.zip --backup-ready
 ```
 
-La primera ejecución verifica el ZIP y deja el plan en **Tienda lista**. Pulsa **Ejecutar** en el panel. La siguiente ejecución de la tarea realiza el cambio y envía el resultado. Puedes retirar la tarea al cerrar el plan. Los sondeos posteriores con la versión de destino instalada solo vuelven a enviar el inventario. Una ejecución interrumpida conserva el estado de revisión del piloto y requiere comprobar el resultado antes de rearmarla.
-
 En el laboratorio, con PrestaShop 9.2.2 y PHP 8.5.13, se cerró el back office tras emparejar. El proceso rechazó un ZIP distinto, no ejecutó el paquete aprobado hasta recibir la orden del panel y verificó la migración de 1.0.0 a 1.1.0. Un nuevo ciclo reportó la versión sin volver a instalar el módulo. PHPUnit pasó 22 pruebas y 450 aserciones.
 
 El mismo flujo se verificó con el conector 0.2.8 en 1.7.8.11 con PHP 7.4.33 y en 8.2.6 con PHP 8.1.34. En las dos tiendas se cerró el back office, se rechazó un ZIP distinto, se esperó la orden del panel y se verificó la migración de 1.0.0 a 1.1.0. Un reintento reportó el estado sin instalar otra vez.
+
+Con el conector 0.2.9, una sola tarea en PrestaShop 8.2.6 con PHP 8.1.34 completó dos planes consecutivos del módulo de pruebas, de 1.0.0 a 1.1.0 y después a 1.2.0. El laboratorio comprobó el rechazo de un ZIP con otra huella, la espera hasta la orden del panel, los dos resultados en el panel y el reintento sin repetir la instalación. La suite de MariaDB pasó 22 pruebas y 470 aserciones e incluye el aislamiento de la cola entre tiendas. El modo por carpeta queda pendiente de una prueba completa en 1.7.8.11 y 9.2.2.
 
 El piloto acepta ZIP de hasta 20 MiB con una sola carpeta de módulo y un `config.xml` que declara su versión. Excluye el propio conector y las instalaciones multitienda. Si transcurren más de 15 minutos desde el inventario, envía uno nuevo antes de ejecutar. Revocar la conexión cancela las autorizaciones ZIP que aún esperan ejecución.
 

@@ -488,6 +488,7 @@ onMounted(() => run(refresh))
           <li v-for="entry in updateHistory" :key="entry.id" class="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
             <div>
               <p class="font-semibold">{{ entry.component }} · {{ entry.currentVersion }} → {{ entry.targetVersion }}</p>
+              <p v-if="entry.packageFilename && ['queued', 'ready', 'dispatched'].includes(entry.status)" class="break-all text-slate-600">ZIP para la tarea programada <code>{{ entry.packageFilename }}</code></p>
               <p class="text-slate-600">{{ updateStatuses[entry.status] }} · {{ entry.source === 'zip' ? 'ZIP autorizado' : 'Catálogo oficial' }} · {{ date(entry.closedAt ?? entry.createdAt) }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-3">

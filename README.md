@@ -2,7 +2,7 @@
 
 Panel para gestionar clientes, tiendas, conexiones e inventario de módulos de PrestaShop. La fase 1 incluye una aplicación Symfony con MariaDB, un frontend Vue y un conector para tiendas piloto. Consulta el [contexto del proyecto](docs/PROJECT_CONTEXT.md), las [instrucciones para agentes](AGENTS.md) y el [alcance de la fase 1](docs/PHASE_1.md).
 
-El desarrollo de actualizaciones centralizadas se documenta en la [fase 2](docs/PHASE_2.md).
+Las actualizaciones de módulos por ZIP pueden gestionarse desde el panel con una tarea programada por tienda de pruebas. Consulta la [guía de actualizaciones centralizadas](docs/PHASE_2.md#ejecución-sin-pestaña-abierta).
 
 ## Instalación del panel en un alojamiento
 

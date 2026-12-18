@@ -264,6 +264,7 @@ final class ManagementController extends AbstractController
             'currentVersion' => $plan->currentVersion, 'targetVersion' => $plan->targetVersion,
             'source' => $plan->source, 'status' => $plan->status,
             'approvalExpiresAt' => $plan->approvalExpiresAt?->format(DATE_ATOM),
+            'packageFilename' => $plan->packageHash === null ? null : $plan->packageHash.'.zip',
             'createdAt' => $plan->createdAt->format(DATE_ATOM), 'closedAt' => $plan->closedAt?->format(DATE_ATOM),
         ];
     }

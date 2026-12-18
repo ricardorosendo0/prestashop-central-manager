@@ -27,7 +27,7 @@ class Pcmconnector extends Module
     {
         $this->name = 'pcmconnector';
         $this->tab = 'administration';
-        $this->version = '0.2.8';
+        $this->version = '0.2.9';
         $this->author = 'PrestaShop Central Manager';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => '9.99.99'];
@@ -301,7 +301,7 @@ class Pcmconnector extends Module
         $this->executePreparedModule($settings, $id, $path, $request);
     }
 
-    public function runModuleWorker(int $id, string $path): string
+    private function requireModuleWorker(): void
     {
         if (PHP_SAPI !== 'cli' || !in_array(_PS_VERSION_, ['1.7.8.11', '8.2.6', '9.2.2'], true)
             || DIRECTORY_SEPARATOR !== '/'
@@ -310,6 +310,43 @@ class Pcmconnector extends Module
         ) {
             throw new RuntimeException('The worker requires a supported PrestaShop test shop in maintenance mode.');
         }
+    }
+
+    public function moduleWorkerQueue(int $after): array
+    {
+        $this->requireModuleWorker();
+        $plans = [];
+        $this->withLock(function () use ($after, &$plans) {
+            if ($after === 0) {
+                $this->pollLocked();
+            }
+            $settings = $this->settings();
+            $endpoint = Transport::endpoint($settings['endpoint']);
+            $scope = $endpoint.'/api/connector/'.$settings['id'];
+            $token = (new Credentials(_COOKIE_KEY_))->open($settings['credential'], $scope);
+            $response = (new Transport())->post(
+                Transport::connectorUrl($endpoint, $settings['id'], 'updates/queue'), $token, ['after' => $after], 'listed'
+            );
+            $plans = $response['plans'] ?? null;
+            if (!is_array($plans) || count($plans) > 20) {
+                throw new RuntimeException('The panel returned an invalid module queue.');
+            }
+            foreach ($plans as $plan) {
+                if (!is_int($plan['id'] ?? null) || $plan['id'] <= $after
+                    || !is_string($plan['sha256'] ?? null) || !preg_match('/\A[a-f0-9]{64}\z/', $plan['sha256'])
+                ) {
+                    throw new RuntimeException('The panel returned an invalid module queue.');
+                }
+                $after = $plan['id'];
+            }
+        });
+
+        return $plans;
+    }
+
+    public function runModuleWorker(int $id, string $path): string
+    {
+        $this->requireModuleWorker();
         $result = '';
         $this->withLock(function () use ($id, $path, &$result) {
             $settings = $this->settings();
@@ -329,7 +366,7 @@ class Pcmconnector extends Module
                 throw new RuntimeException('The package must update an installed module to a newer version.');
             }
 
-            // The OS scheduler explicitly selects both the plan and the local package.
+            // Bind the central dispatch to the same local package on each run.
             $scope = ['module-worker', $settings['endpoint'], $settings['id'], $id, $package['sha256']];
             $attempt = substr(hash_hmac('sha256', json_encode($scope), _COOKIE_KEY_), 0, 32);
             $request = $package + ['attempt' => $attempt, 'installed' => $installed];

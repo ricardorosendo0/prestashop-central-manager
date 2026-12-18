@@ -57,6 +57,28 @@ final class ModulePilots
         });
     }
 
+    public function queue(Connection $connection, int $after): array
+    {
+        if ($this->db->getRepository(UpdatePlan::class)->findOneBy([
+            'shop' => $connection->shop, 'status' => ['running', 'review'],
+        ]) !== null) {
+            return [];
+        }
+
+        return $this->db->createQueryBuilder()
+            ->select('p.id', 'p.packageHash AS sha256')
+            ->from(UpdatePlan::class, 'p')
+            ->where('p.shop = :shop AND p.id > :after AND p.status IN (:states)')
+            ->andWhere("p.kind = 'module' AND p.source = 'zip' AND p.packageHash IS NOT NULL AND p.approvalExpiresAt > :now")
+            ->setParameter('shop', $connection->shop)
+            ->setParameter('after', $after)
+            ->setParameter('states', ['queued', 'dispatched'])
+            ->setParameter('now', $this->clock->now())
+            ->orderBy('p.id', 'ASC')
+            ->setMaxResults(20)
+            ->getQuery()->getArrayResult();
+    }
+
     public function claim(Connection $connection, int $id, string $hash, string $attempt, array $module): array
     {
         $plan = $this->find($connection->shop, $id);

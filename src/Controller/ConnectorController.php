@@ -106,6 +106,20 @@ final class ConnectorController
         return new JsonResponse(['accepted' => true, 'jobs' => []], headers: ['Cache-Control' => 'no-store']);
     }
 
+    #[Route('/updates/queue', methods: ['POST'])]
+    public function moduleQueue(string $id, Request $request, ModulePilots $pilots): JsonResponse
+    {
+        $this->checkTransport($request);
+        $token = $this->token($request);
+        $after = Input::json($request)['after'] ?? 0;
+        if (!is_int($after) || $after < 0 || $after > 2147483647) {
+            throw new BadRequestHttpException('La posición en la cola es inválida.');
+        }
+        $plans = $this->connections->withCredential($id, $token, fn (Connection $connection) => $pilots->queue($connection, $after));
+
+        return new JsonResponse(['listed' => true, 'plans' => $plans], headers: ['Cache-Control' => 'no-store']);
+    }
+
     #[Route('/updates/{planId}/{operation}', requirements: ['planId' => '\d+', 'operation' => 'claim|finish|prepare|dispatch-status'], methods: ['POST'])]
     public function modulePilot(string $id, int $planId, string $operation, Request $request, ModulePilots $pilots): JsonResponse
     {
