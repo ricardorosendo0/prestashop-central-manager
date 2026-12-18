@@ -20,7 +20,7 @@ final class ModulePilots
 
     public static function supports(?string $version): bool
     {
-        return in_array($version, ['9.2.1', '9.2.2'], true);
+        return in_array($version, ['1.7.8.11', '9.2.1', '9.2.2'], true);
     }
 
     public function approve(Shop $shop, int $id, User $actor, string $hash): UpdatePlan
@@ -43,7 +43,7 @@ final class ModulePilots
                 || $connection->lastSeenAt <= $this->clock->now()->modify('-15 minutes')
                 || !$this->matchesCurrent($connection, $plan)
             ) {
-                throw new HttpException(409, 'El piloto requiere un informe reciente de PrestaShop 9.2.1 o 9.2.2 con la versión inicial del módulo.');
+                throw new HttpException(409, 'El piloto requiere un informe reciente de una versión compatible de PrestaShop con la versión inicial del módulo.');
             }
             if ($plan->status === 'queued' && $plan->packageHash === $hash && $plan->approvalExpiresAt > $this->clock->now()) {
                 return $plan;

@@ -12,7 +12,7 @@ final class ModulePilot
             throw new \RuntimeException('Select a module ZIP of up to 20 MiB.');
         }
         $zip = new \ZipArchive();
-        if ($zip->open($path, \ZipArchive::RDONLY) !== true) {
+        if ($zip->open($path, defined('ZipArchive::RDONLY') ? \ZipArchive::RDONLY : 0) !== true) {
             throw new \RuntimeException('Select a valid module ZIP.');
         }
         try {
@@ -40,6 +40,9 @@ final class ModulePilot
                 $type = ($attributes >> 16) & 0170000;
                 if ($system === \ZipArchive::OPSYS_UNIX && !in_array($type, [0, 0040000, 0100000], true)) {
                     throw new \RuntimeException('The archive contains an unsupported file type.');
+                }
+                if (_PS_VERSION_ === '1.7.8.11') {
+                    self::checkLegacyDestination($entry['name']);
                 }
                 $entries[strtolower(rtrim($entry['name'], '/'))] = true;
                 $total += $entry['size'];
@@ -78,8 +81,23 @@ final class ModulePilot
         return null;
     }
 
-    public static function apply(string $name, string $path): bool
+    private static function checkLegacyDestination(string $entry): void
     {
-        return ModuleManagerBuilder::getInstance()->build()->upgrade($name, $path);
+        // The legacy ZIP manager mirrors files into the installed module directory.
+        $destination = rtrim(_PS_MODULE_DIR_, '/');
+        foreach (explode('/', rtrim($entry, '/')) as $part) {
+            $destination .= '/'.$part;
+            if (is_link($destination) || (is_file($destination) && (stat($destination)['nlink'] ?? 0) !== 1)) {
+                throw new \RuntimeException('The installed module contains a linked destination. Review it before updating.');
+            }
+        }
+    }
+
+    public static function apply(string $name, string $path, string $version): bool
+    {
+        $updater = ModuleManagerBuilder::getInstance()->build();
+        return _PS_VERSION_ === '1.7.8.11'
+            ? (bool) $updater->upgrade($name, $version, $path)
+            : $updater->upgrade($name, $path);
     }
 }

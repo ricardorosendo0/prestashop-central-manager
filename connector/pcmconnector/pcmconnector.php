@@ -27,7 +27,7 @@ class Pcmconnector extends Module
     {
         $this->name = 'pcmconnector';
         $this->tab = 'administration';
-        $this->version = '0.2.2';
+        $this->version = '0.2.3';
         $this->author = 'PrestaShop Central Manager';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => '9.99.99'];
@@ -226,7 +226,8 @@ class Pcmconnector extends Module
 
     private function pilotAvailable(): bool
     {
-        return in_array(_PS_VERSION_, ['9.2.1', '9.2.2'], true) && class_exists('ZipArchive') && function_exists('simplexml_load_string')
+        return in_array(_PS_VERSION_, ['1.7.8.11', '9.2.1', '9.2.2'], true) && class_exists('ZipArchive') && function_exists('simplexml_load_string')
+            && (_PS_VERSION_ !== '1.7.8.11' || DIRECTORY_SEPARATOR === '/')
             && (string) Configuration::get('PS_SHOP_ENABLE') === '0'
             && $this->context->employee && $this->context->employee->isSuperAdmin();
     }
@@ -235,7 +236,7 @@ class Pcmconnector extends Module
     {
         $settings = $this->settings();
         if (!$this->pilotAvailable() || empty($settings['paired']) || ($_POST['pcm_backup'] ?? null) !== '1') {
-            throw new RuntimeException('Use a paired PrestaShop 9.2.1 or 9.2.2 test shop in maintenance mode and confirm the backup.');
+            throw new RuntimeException('Use a supported, paired PrestaShop test shop in maintenance mode and confirm the backup.');
         }
         $this->sendPilotReceipt($settings);
         $id = filter_var($_POST['pcm_plan'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -252,7 +253,7 @@ class Pcmconnector extends Module
         $attempt = bin2hex(random_bytes(16));
         $this->pilotRequest($settings, $id, 'claim', $package + ['attempt' => $attempt, 'installed' => $installed], 'claimed');
         try {
-            $applied = ModulePilot::apply($package['name'], $path);
+            $applied = ModulePilot::apply($package['name'], $path, $package['version']);
         } catch (Throwable $error) {
             error_log('PCM module pilot: '.get_class($error));
             $applied = false;

@@ -159,7 +159,7 @@ final class PlatformTest extends WebTestCase
         ];
         $this->request($browser, 'POST', $poll.'/poll', 200, $report, token: $token);
         $inventoryView = $this->request($browser, 'GET', '/api/dashboard', 200)['shops'][0]['connection'];
-        self::assertFalse($inventoryView['moduleZipPilot']);
+        self::assertTrue($inventoryView['moduleZipPilot']);
         $this->request($browser, 'POST', $path, 409, [...$incoming, 'targetVersion' => '1.0.0'], $csrf);
         $module = $this->request($browser, 'POST', $path, 201, $incoming, $csrf);
         self::assertSame('1.2.3', $module['currentVersion']);
@@ -198,6 +198,7 @@ final class PlatformTest extends WebTestCase
         self::assertSame(1, count(array_keys($activity, 'update.cancelled', true)));
     }
 
+    #[TestWith(['1.7.8.11'])]
     #[TestWith(['9.2.1'])]
     #[TestWith(['9.2.2'])]
     public function testZipPilotBindsApprovalAndResultToTheShopAndOneAttempt(string $version): void

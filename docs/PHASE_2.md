@@ -12,9 +12,9 @@ En **Tiendas → Actualizaciones**, un administrador puede seleccionar un módul
 
 «Versión de destino observada» indica que un informe coincide con el plan de seguimiento. Para ejecutar el primer piloto usa el flujo de ZIP descrito a continuación. La resolución de versiones del catálogo oficial y la ejecución de temas siguen pendientes.
 
-## Piloto de módulos por ZIP en PrestaShop 9.2.1 y 9.2.2
+## Piloto de módulos por ZIP en PrestaShop 1.7.8.11, 9.2.1 y 9.2.2
 
-1. Instala el panel de la rama de fase 2 y el conector 0.2.2 en una tienda de pruebas. Empareja la tienda y envía un inventario.
+1. Instala el panel de la rama de fase 2 y el conector 0.2.3 en una tienda de pruebas. Empareja la tienda y envía un inventario.
 2. En **Tiendas → Actualizaciones**, crea un plan de módulo con fuente **ZIP autorizado**. En ese plan, selecciona el archivo en **Autorizar ZIP**. El navegador calcula su SHA-256 y el panel registra la autorización durante 30 minutos. El archivo permanece en el equipo del operador.
 3. Haz una copia de la base de datos y los archivos de la tienda de pruebas. Pon la tienda en mantenimiento. Desde **Gestor de módulos → Central Manager → Configurar**, un superadministrador introduce el ID del plan, sube el mismo ZIP y confirma que dispone de la copia.
 4. El conector comprueba el nombre y la versión declarados en el `config.xml`, la versión instalada y la huella autorizada. PrestaShop aplica la actualización con su gestor nativo. El panel marca **Actualizada** cuando el conector confirma que la versión instalada coincide con la versión de destino.
@@ -39,9 +39,11 @@ Con el conector 0.2.2 se repitió el flujo en la imagen oficial de PrestaShop 9.
 
 PrestaShop 9.2.1 incluye un método `ThemeManager::upgrade()` que devuelve éxito sin cambiar el tema. El ejecutor de temas debe usar un procedimiento que compruebe la versión final y cubra archivos personalizados, tema activo, caché y recuperación. [Código de PrestaShop 9.2.1](https://github.com/PrestaShop/PrestaShop/blob/9.2.1/src/Core/Addon/Theme/ThemeManager.php#L144-L147)
 
+Con el conector 0.2.3 se verificó en Chromium la actualización ZIP de 1.0.0 a 1.1.0 en PrestaShop 1.7.8.11 con PHP 7.4.33. Se rechazaron un destino enlazado y un ZIP con otra huella antes de iniciar la actualización. Se comprobó la migración nativa y la versión instalada en el panel. PHPUnit pasó 20 pruebas y 322 aserciones.
+
 ## Compatibilidad desde PrestaShop 1.7.8.11
 
-El emparejamiento y el inventario ya se probaron en 1.7.8.11, 8.2.6 y 9.0.0. Las operaciones que modifican la tienda se validan por versión. El método nativo de 1.7.8.11 recibe la versión como segundo parámetro y el archivo como tercero. El gestor de 8.2.6 recibe el archivo como segundo parámetro, pero su ruta de extracción difiere de la de 9.2.2. El piloto ZIP de estas ramas requiere un adaptador y una prueba de actualización y recuperación por separado. [Gestor de módulos 1.7.8.11](https://github.com/PrestaShop/PrestaShop/blob/1.7.8.11/src/Core/Addon/Module/ModuleManager.php#L363-L387) · [Extracción ZIP en 8.2.6](https://github.com/PrestaShop/PrestaShop/blob/8.2.6/src/Core/Module/SourceHandler/ZipSourceHandler.php)
+El emparejamiento y el inventario ya se probaron en 1.7.8.11, 8.2.6 y 9.0.0. Las operaciones que modifican la tienda se validan por versión. El adaptador de 1.7.8.11 usa la firma nativa que recibe la versión como segundo parámetro y el archivo como tercero. El piloto para esta versión se habilita en sistemas con rutas Unix. Antes de copiar el paquete comprueba los destinos existentes en el módulo y rechaza enlaces simbólicos y archivos con más de un enlace físico. El gestor de 8.2.6 sigue pendiente de validación por separado. [Gestor de módulos 1.7.8.11](https://github.com/PrestaShop/PrestaShop/blob/1.7.8.11/src/Core/Addon/Module/ModuleManager.php#L363-L387) · [Extracción ZIP en 8.2.6](https://github.com/PrestaShop/PrestaShop/blob/8.2.6/src/Core/Module/SourceHandler/ZipSourceHandler.php)
 
 ## Secuencia de trabajo
 
