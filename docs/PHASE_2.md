@@ -10,6 +10,8 @@ El conector comunica el nombre técnico y la versión del tema activo junto con 
 
 En **Tiendas → Actualizaciones**, un administrador puede seleccionar un módulo inventariado o el tema activo, registrar la versión de destino y elegir la fuente prevista. Para crear un plan se requiere una tienda en línea con una versión instalada conocida y una versión de destino superior. Cada componente puede tener un plan pendiente. El historial registra el alta, la cancelación y la primera vez que un informe de esa tienda muestra exactamente la versión de destino.
 
+Desde **Tiendas → Inventario** puedes usar **Preparar actualización** en la fila de un módulo. El panel selecciona la tienda y el módulo, y propone la versión sugerida si la consulta sigue vigente. En las tiendas del piloto ZIP, puedes seleccionar el paquete al guardar el plan. El panel registra su huella y muestra el ID que se confirma desde Central Manager en la tienda de pruebas.
+
 «Versión de destino observada» indica que un informe coincide con el plan de seguimiento. Para ejecutar el primer piloto usa el flujo de ZIP descrito a continuación. La confirmación de procedencia y la ejecución desde el catálogo oficial, así como la ejecución de temas, siguen pendientes.
 
 ## Consultar versiones sugeridas de módulos

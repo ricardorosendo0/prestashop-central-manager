@@ -139,13 +139,21 @@ function closeUpdates() {
   updateDraft.value = { component: null, source: 'catalog', targetVersion: '' }
 }
 
-function openUpdates(shop) {
+function openUpdates(shop, module = null) {
   run(async () => {
+    const suggested = freshModuleScan.value && module?.availableVersion
     const history = await api('/api/shops/' + shop.id + '/updates')
     closeUpdates()
     inventory.value = null
     updateShopId.value = shop.id
     updateHistory.value = history
+    if (module) {
+      updateDraft.value = {
+        component: updateComponents.value.find(item => item.kind === 'module' && item.name === module.name),
+        source: shop.connection.moduleZipPilot && module.name !== 'pcmconnector' ? 'zip' : 'catalog',
+        targetVersion: suggested || '',
+      }
+    }
   })
 }
 
@@ -157,14 +165,22 @@ function refreshUpdates() {
   })
 }
 
-function saveUpdate() {
+function saveUpdate(event) {
+  const file = event.currentTarget.elements.namedItem('packageZip')?.files?.[0]
   run(async () => {
     const { component, source, targetVersion } = updateDraft.value
     const path = '/api/shops/' + updateShopId.value + '/updates'
-    await send(path, 'POST', { kind: component.kind, component: component.name, source, targetVersion })
-    updateHistory.value = await api(path)
+    const sha256 = file ? await moduleZipHash(file) : null
+    const plan = await send(path, 'POST', { kind: component.kind, component: component.name, source, targetVersion })
     updateDraft.value = { component: null, source: 'catalog', targetVersion: '' }
-    notice.value = 'Plan registrado.'
+    try {
+      if (sha256) await send(path + '/' + plan.id + '/approve-zip', 'POST', { sha256 })
+    } finally {
+      if (session.value?.user) updateHistory.value = await api(path)
+    }
+    notice.value = sha256
+      ? 'ZIP autorizado. Confirma la ejecución en Central Manager dentro de la tienda de pruebas.'
+      : 'Plan registrado.'
   })
 }
 
@@ -177,17 +193,21 @@ function cancelUpdate(id) {
   })
 }
 
+async function moduleZipHash(file) {
+  if (!file.size || file.size > 20 * 1024 * 1024 || !file.name.toLowerCase().endsWith('.zip')) {
+    throw new Error('Selecciona un ZIP de hasta 20 MiB.')
+  }
+  const digest = await window.crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
 function approveModuleZip(id, event) {
   const input = event.currentTarget
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
   run(async () => {
-    if (!file.size || file.size > 20 * 1024 * 1024 || !file.name.toLowerCase().endsWith('.zip')) {
-      throw new Error('Selecciona un ZIP de hasta 20 MiB.')
-    }
-    const digest = await window.crypto.subtle.digest('SHA-256', await file.arrayBuffer())
-    const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+    const sha256 = await moduleZipHash(file)
     const path = '/api/shops/' + updateShopId.value + '/updates'
     await send(path + '/' + id + '/approve-zip', 'POST', { sha256 })
     updateHistory.value = await api(path)
@@ -444,7 +464,11 @@ onMounted(() => run(refresh))
           <label class="label">Versión de destino
             <input v-model.trim="updateDraft.targetVersion" class="field" required maxlength="64">
           </label>
-          <div class="sm:col-span-3"><button type="submit" class="primary" :disabled="busy">Guardar plan</button></div>
+          <label v-if="updateDraft.source === 'zip' && updateDraft.component?.kind === 'module' && updateDraft.component.name !== 'pcmconnector' && updateShop.connection.moduleZipPilot" class="label sm:col-span-3">
+            Paquete ZIP (opcional)
+            <input type="file" name="packageZip" class="field" accept=".zip" :disabled="busy">
+          </label>
+          <div class="sm:col-span-3"><button type="submit" class="primary" :disabled="busy || !updateDraft.component">Guardar plan</button></div>
         </form>
         <p v-else class="mt-4 text-sm text-slate-600">Para registrar un plan, la tienda debe estar en línea y haber enviado su inventario.</p>
         <ul v-if="updateHistory.length" class="mt-5 divide-y divide-slate-100">
@@ -482,10 +506,14 @@ onMounted(() => run(refresh))
         </p>
         <p v-else class="mt-3 text-sm text-slate-600">Para ver versiones sugeridas, usa la consulta de actualizaciones en el conector de la tienda.</p>
         <table class="mt-4 w-full text-left text-sm">
-          <thead class="border-b border-slate-200 text-slate-600"><tr><th scope="col" class="pb-3">Módulo</th><th scope="col" class="pb-3">Versión</th><th scope="col" class="pb-3">Versión sugerida</th><th scope="col" class="pb-3">Estado</th></tr></thead>
+          <thead class="border-b border-slate-200 text-slate-600"><tr><th scope="col" class="pb-3">Módulo</th><th scope="col" class="pb-3">Versión</th><th scope="col" class="pb-3">Versión sugerida</th><th scope="col" class="pb-3">Estado</th><th v-if="session.user.admin && inventory.connection.status === 'online'" scope="col" class="pb-3">Acciones</th></tr></thead>
           <tbody class="divide-y divide-slate-100">
             <tr v-for="module in inventory.connection.inventory.modules" :key="module.name">
               <th scope="row" class="py-2 font-medium">{{ module.name }}</th><td>{{ module.version }}</td><td>{{ (freshModuleScan && module.availableVersion) || "—" }}</td><td>{{ module.enabled ? 'Activo' : 'Inactivo' }}</td>
+              <td v-if="session.user.admin && inventory.connection.status === 'online'">
+                <button class="link" :disabled="busy" :aria-label="'Preparar actualización de ' + module.name"
+                  @click="openUpdates(inventory, module)">Preparar actualización</button>
+              </td>
             </tr>
           </tbody>
         </table>
