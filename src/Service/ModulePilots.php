@@ -60,16 +60,12 @@ final class ModulePilots
     public function claim(Connection $connection, int $id, string $hash, string $attempt, array $module): array
     {
         $plan = $this->find($connection->shop, $id);
-        if ($plan->component !== ($module['name'] ?? null) || $plan->targetVersion !== ($module['version'] ?? null)
-            || $plan->currentVersion !== ($module['installed'] ?? null) || !hash_equals($plan->packageHash ?? '', $hash)
-            || $plan->approvalExpiresAt === null || $plan->approvalExpiresAt <= $this->clock->now()
-        ) {
-            throw new HttpException(409, 'El ZIP, el módulo o las versiones no coinciden con la autorización vigente.');
-        }
+        $this->validatePackage($plan, $hash, $module);
         if ($plan->status === 'running' && hash_equals($plan->attempt ?? '', $attempt)) {
             return ['claimed' => true];
         }
-        if ($plan->status !== 'queued' || $connection->lastSeenAt === null
+        $eligible = $plan->status === 'queued' || ($plan->status === 'dispatched' && hash_equals($plan->attempt ?? '', $attempt));
+        if (!$eligible || $connection->lastSeenAt === null
             || $connection->lastSeenAt <= $this->clock->now()->modify('-15 minutes')
             || !self::supports($connection->report['prestashop'] ?? null)
             || !$this->matchesCurrent($connection, $plan) || $this->db
@@ -82,6 +78,60 @@ final class ModulePilots
         $this->record($plan, 'update.started');
 
         return ['claimed' => true];
+    }
+
+    public function prepare(Connection $connection, int $id, string $hash, string $attempt, array $module): array
+    {
+        $plan = $this->find($connection->shop, $id);
+        $this->validatePackage($plan, $hash, $module);
+        if ($plan->status === 'ready' && hash_equals($plan->attempt ?? '', $attempt)) {
+            return ['prepared' => true];
+        }
+        if ($plan->status !== 'queued') {
+            throw new HttpException(409, 'El plan ya está reservado o cerrado.');
+        }
+        $plan->attempt = $attempt;
+        $plan->status = 'ready';
+        $this->record($plan, 'update.ready');
+
+        return ['prepared' => true];
+    }
+
+    public function dispatch(Shop $shop, int $id, User $actor): void
+    {
+        $this->db->wrapInTransaction(function () use ($shop, $id, $actor): void {
+            $plan = $this->find($shop, $id);
+            if ($plan->status === 'dispatched' && $plan->approvalExpiresAt > $this->clock->now()) {
+                return;
+            }
+            if ($plan->status !== 'ready' || $plan->approvalExpiresAt <= $this->clock->now()) {
+                throw new HttpException(409, 'La tienda debe preparar el ZIP y mantener la autorización vigente.');
+            }
+            $plan->status = 'dispatched';
+            $this->record($plan, 'update.dispatched', $actor);
+        });
+    }
+
+    public function dispatchStatus(Connection $connection, int $id, string $attempt): array
+    {
+        $plan = $this->find($connection->shop, $id);
+        if (!hash_equals($plan->attempt ?? '', $attempt) || $plan->approvalExpiresAt <= $this->clock->now()
+            || !in_array($plan->status, ['ready', 'dispatched'], true)
+        ) {
+            throw new HttpException(409, 'La reserva de la tienda ya no está vigente.');
+        }
+
+        return ['checked' => true, 'dispatched' => $plan->status === 'dispatched'];
+    }
+
+    private function validatePackage(UpdatePlan $plan, string $hash, array $module): void
+    {
+        if ($plan->component !== ($module['name'] ?? null) || $plan->targetVersion !== ($module['version'] ?? null)
+            || $plan->currentVersion !== ($module['installed'] ?? null) || !hash_equals($plan->packageHash ?? '', $hash)
+            || $plan->approvalExpiresAt === null || $plan->approvalExpiresAt <= $this->clock->now()
+        ) {
+            throw new HttpException(409, 'El ZIP, el módulo o las versiones no coinciden con la autorización vigente.');
+        }
     }
 
     public function finish(Connection $connection, int $id, string $attempt, ?string $version, bool $applied): array
@@ -124,9 +174,9 @@ final class ModulePilots
 
     public function cancelApprovals(Shop $shop, User $actor): void
     {
-        foreach ($this->db->getRepository(UpdatePlan::class)->findBy(['shop' => $shop, 'status' => 'queued']) as $plan) {
+        foreach ($this->db->getRepository(UpdatePlan::class)->findBy(['shop' => $shop, 'status' => ['queued', 'ready', 'dispatched']]) as $plan) {
             $this->db->refresh($plan, LockMode::PESSIMISTIC_WRITE);
-            if ($plan->status === 'queued') {
+            if (in_array($plan->status, ['queued', 'ready', 'dispatched'], true)) {
                 $plan->status = 'cancelled';
                 $plan->closedAt = $this->clock->now();
                 $this->record($plan, 'update.cancelled', $actor);

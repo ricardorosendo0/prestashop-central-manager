@@ -215,7 +215,7 @@ final class ManagementController extends AbstractController
             return $this->json($this->updateData($plan), 201);
         }
         $repository = $this->db->getRepository(UpdatePlan::class);
-        $plans = $repository->findBy(['shop' => $shop, 'status' => ['planned', 'queued', 'running', 'review']], ['id' => 'DESC']);
+        $plans = $repository->findBy(['shop' => $shop, 'status' => ['planned', 'queued', 'ready', 'dispatched', 'running', 'review']], ['id' => 'DESC']);
         $history = $repository->findBy(['shop' => $shop, 'status' => ['observed', 'cancelled', 'applied', 'reviewed']], ['id' => 'DESC'], 50);
 
         return $this->json(array_map($this->updateData(...), [...$plans, ...$history]), headers: ['Cache-Control' => 'no-store']);
@@ -233,6 +233,15 @@ final class ManagementController extends AbstractController
         }
 
         return $this->json($this->updateData($pilots->approve($shop, $planId, $actor, $hash)), headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/shops/{id}/updates/{planId}/dispatch', requirements: ['id' => '\d+', 'planId' => '\d+'], methods: ['POST'])]
+    public function dispatchZip(int $id, int $planId, Request $request, ModulePilots $pilots): JsonResponse
+    {
+        $actor = $this->authorizeWrite($request);
+        $pilots->dispatch($this->findShop($id, $actor), $planId, $actor);
+
+        return $this->json(null, 204);
     }
 
     #[Route('/shops/{id}/updates/{planId}/review', requirements: ['id' => '\d+', 'planId' => '\d+'], methods: ['POST'])]

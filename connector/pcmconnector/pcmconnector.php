@@ -27,7 +27,7 @@ class Pcmconnector extends Module
     {
         $this->name = 'pcmconnector';
         $this->tab = 'administration';
-        $this->version = '0.2.5';
+        $this->version = '0.2.6';
         $this->author = 'PrestaShop Central Manager';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => '9.99.99'];
@@ -114,14 +114,17 @@ class Pcmconnector extends Module
         $html .= '</form>';
         if (!empty($stored['paired']) && $this->pilotAvailable()) {
             $html .= '<hr><h4>'.$this->l('Apply approved module ZIP').'</h4>'
-                .'<form method="post" enctype="multipart/form-data">'
+                .'<form id="pcm-pilot-form" method="post" enctype="multipart/form-data">'
                 .'<input type="hidden" name="pcm_csrf" value="'.$csrf.'">'
                 .'<div class="form-group"><label for="pcm_plan">'.$this->l('Central plan ID').'</label>'
                 .'<input class="form-control" type="number" min="1" id="pcm_plan" name="pcm_plan" required></div>'
                 .'<div class="form-group"><label for="pcm_zip">'.$this->l('Approved module ZIP').'</label>'
                 .'<input class="form-control" type="file" id="pcm_zip" name="pcm_zip" accept=".zip" required></div>'
                 .'<label><input type="checkbox" name="pcm_backup" value="1" required> '.$this->l('This is a test shop and I have a current backup.').'</label> '
-                .'<button type="submit" class="btn btn-primary" name="pcm_action" value="apply_zip">'.$this->l('Apply module update').'</button></form>';
+                .'<button type="submit" class="btn btn-primary" name="pcm_action" value="apply_zip">'.$this->l('Apply module update').'</button> '
+                .'<button type="button" id="pcm-wait-panel" class="btn btn-default" hidden>'.$this->l('Wait for the central panel').'</button>'
+                .'<p id="pcm-pilot-status" role="status"></p></form>'
+                .'<script defer src="'.Tools::safeOutput(__PS_BASE_URI__.'modules/pcmconnector/views/central-pilot.js').'"></script>';
         }
 
         return $message.$html.'</div>';
@@ -130,6 +133,23 @@ class Pcmconnector extends Module
     private function handleForm(string $action)
     {
         try {
+            if (in_array($action, ['prepare_zip', 'dispatch_status'], true)) {
+                $state = 'waiting';
+                $this->withLock(function () use ($action, &$state) {
+                    if ($action === 'prepare_zip') {
+                        $this->applyPilot(true);
+                        return;
+                    }
+                    $settings = $this->settings();
+                    if (!$this->pilotAvailable() || empty($settings['paired'])) {
+                        throw new RuntimeException('An active administrator session in maintenance mode is required.');
+                    }
+                    [$id, $attempt] = $this->panelAttempt();
+                    $data = $this->pilotRequest($settings, $id, 'dispatch-status', ['attempt' => $attempt], 'checked');
+                    $state = ($data['dispatched'] ?? null) === true ? 'execute' : 'waiting';
+                });
+                return '<span hidden data-pcm-gate="'.$state.'"></span>';
+            }
             $this->withLock(function () use ($action) {
                 switch ($action) {
                     case 'pair':
@@ -253,7 +273,7 @@ class Pcmconnector extends Module
             && $this->context->employee && $this->context->employee->isSuperAdmin();
     }
 
-    private function applyPilot(): void
+    private function applyPilot(bool $prepare = false): void
     {
         $settings = $this->settings();
         if (!$this->pilotAvailable() || empty($settings['paired']) || ($_POST['pcm_backup'] ?? null) !== '1') {
@@ -271,8 +291,14 @@ class Pcmconnector extends Module
         if ($installed === null || !version_compare($package['version'], $installed, '>')) {
             throw new RuntimeException('The package must update an installed module to a newer version.');
         }
-        $attempt = bin2hex(random_bytes(16));
-        $this->pilotRequest($settings, $id, 'claim', $package + ['attempt' => $attempt, 'installed' => $installed], 'claimed');
+        $attempt = isset($_POST['pcm_attempt']) || $prepare ? $this->panelAttempt()[1] : bin2hex(random_bytes(16));
+        $request = $package + ['attempt' => $attempt, 'installed' => $installed];
+        if ($prepare) {
+            $this->pilotRequest($settings, $id, 'prepare', $request, 'prepared');
+
+            return;
+        }
+        $this->pilotRequest($settings, $id, 'claim', $request, 'claimed');
         try {
             $applied = ModulePilot::apply($package['name'], $path, $package['version']);
         } catch (Throwable $error) {
@@ -301,13 +327,24 @@ class Pcmconnector extends Module
         }
     }
 
-    private function pilotRequest(array $settings, int $id, string $operation, array $payload, string $expected): void
+    private function panelAttempt(): array
+    {
+        $id = filter_var($_POST['pcm_plan'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $attempt = $_POST['pcm_attempt'] ?? null;
+        if (!$id || !is_string($attempt) || !preg_match('/\A[a-f0-9]{32}\z/', $attempt)) {
+            throw new RuntimeException('The execution reservation is invalid.');
+        }
+
+        return [$id, $attempt];
+    }
+
+    private function pilotRequest(array $settings, int $id, string $operation, array $payload, string $expected): array
     {
         $endpoint = Transport::endpoint($settings['endpoint']);
         $scope = $endpoint.'/api/connector/'.$settings['id'];
         $token = (new Credentials(_COOKIE_KEY_))->open($settings['credential'], $scope);
         $url = Transport::connectorUrl($endpoint, $settings['id'], 'updates/'.$id.'/'.$operation);
-        (new Transport())->post($url, $token, $payload, $expected);
+        return (new Transport())->post($url, $token, $payload, $expected);
     }
 
     private function withLock(callable $callback)

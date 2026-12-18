@@ -44,7 +44,7 @@ final class UpdatePlans
             if ($current === null || !$this->isVersion($current) || !version_compare($target, $current, '>')) {
                 throw new HttpException(409, 'Selecciona un componente inventariado y una versión superior a la instalada.');
             }
-            $pending = $this->db->getRepository(UpdatePlan::class)->findBy(['shop' => $shop, 'status' => ['planned', 'queued', 'running']]);
+            $pending = $this->db->getRepository(UpdatePlan::class)->findBy(['shop' => $shop, 'status' => ['planned', 'queued', 'ready', 'dispatched', 'running']]);
             foreach ($pending as $plan) {
                 if ($plan->kind === $kind && $plan->component === $component) {
                     if ($plan->targetVersion === $target && $plan->source === $source) {
@@ -74,7 +74,7 @@ final class UpdatePlans
             if ($plan->status === 'cancelled') {
                 return;
             }
-            if (!in_array($plan->status, ['planned', 'queued'], true)) {
+            if (!in_array($plan->status, ['planned', 'queued', 'ready', 'dispatched'], true)) {
                 throw new HttpException(409, 'Solo se pueden cancelar los planes que aún no se han ejecutado.');
             }
             $plan->status = 'cancelled';

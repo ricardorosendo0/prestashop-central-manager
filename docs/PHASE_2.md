@@ -24,8 +24,10 @@ El gestor puede combinar datos de Addons, disco y otros módulos. Una sugerencia
 
 1. Instala el panel de la rama de fase 2 y el conector 0.2.4 en una tienda de pruebas. Empareja la tienda y envía un inventario.
 2. En **Tiendas → Actualizaciones**, crea un plan de módulo con fuente **ZIP autorizado**. En ese plan, selecciona el archivo en **Autorizar ZIP**. El navegador calcula su SHA-256 y el panel registra la autorización durante 30 minutos. El archivo permanece en el equipo del operador.
-3. Haz una copia de la base de datos y los archivos de la tienda de pruebas. Pon la tienda en mantenimiento. Desde **Gestor de módulos → Central Manager → Configurar**, un superadministrador introduce el ID del plan, sube el mismo ZIP y confirma que dispone de la copia.
-4. El conector comprueba el nombre y la versión declarados en el `config.xml`, la versión instalada y la huella autorizada. PrestaShop aplica la actualización con su gestor nativo. El panel marca **Actualizada** cuando el conector confirma que la versión instalada coincide con la versión de destino.
+3. Haz una copia de la base de datos y los archivos de la tienda de pruebas. Pon la tienda en mantenimiento. Desde **Gestor de módulos → Central Manager → Configurar**, un superadministrador introduce el ID del plan, selecciona el mismo ZIP y confirma que dispone de la copia. Con el conector 0.2.6 puede pulsar **Wait for the central panel** y dejar esa pestaña abierta.
+4. En el panel, recarga el historial de la tienda. Cuando el plan indique **Tienda lista**, pulsa **Ejecutar**. El conector comprueba el nombre, la versión, la huella del ZIP y la sesión de la tienda antes de invocar al gestor nativo. El panel marca **Actualizada** al confirmar la versión instalada.
+
+El inicio se controla desde el panel en este modo. El navegador de la tienda mantiene el archivo seleccionado y la sesión del operador. Si se cierra la pestaña o vence la espera, cancela el plan y prepara uno nuevo. El botón **Apply module update** del conector conserva el flujo de confirmación local del piloto.
 
 El piloto acepta ZIP de hasta 20 MiB con una sola carpeta de módulo y un `config.xml` que declara su versión. Excluye el propio conector y las instalaciones multitienda. Si transcurren más de 15 minutos desde el inventario, envía uno nuevo antes de ejecutar. Revocar la conexión cancela las autorizaciones ZIP que aún esperan ejecución.
 
@@ -63,3 +65,5 @@ El emparejamiento y el inventario ya se probaron en 1.7.8.11, 8.2.6 y 9.0.0. Las
 4. Verificar el resultado con el inventario que devuelve el conector. El estado debe distinguir entre planificación, ejecución y versión observada.
 
 La validación inicial usa entornos de laboratorio. Las tiendas de producción requieren autorización explícita antes de modificarse.
+
+Con el conector 0.2.6 se verificó en Chromium el inicio desde el panel en una tienda aislada de PrestaShop 8.2.6. El módulo permaneció en 1.0.0 hasta pulsar **Ejecutar**. Después se confirmó su migración a 1.1.0 y el estado **Actualizada**. PHPUnit pasó 22 pruebas y 438 aserciones. El protocolo se probó también con informes simulados de 1.7.8.11, 9.2.1 y 9.2.2.

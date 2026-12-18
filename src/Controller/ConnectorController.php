@@ -106,7 +106,7 @@ final class ConnectorController
         return new JsonResponse(['accepted' => true, 'jobs' => []], headers: ['Cache-Control' => 'no-store']);
     }
 
-    #[Route('/updates/{planId}/{operation}', requirements: ['planId' => '\d+', 'operation' => 'claim|finish'], methods: ['POST'])]
+    #[Route('/updates/{planId}/{operation}', requirements: ['planId' => '\d+', 'operation' => 'claim|finish|prepare|dispatch-status'], methods: ['POST'])]
     public function modulePilot(string $id, int $planId, string $operation, Request $request, ModulePilots $pilots): JsonResponse
     {
         $this->checkTransport($request);
@@ -116,7 +116,7 @@ final class ConnectorController
         if (!preg_match('/\A[a-f0-9]{32}\z/', $attempt)) {
             throw new BadRequestHttpException('El identificador del intento es inválido.');
         }
-        if ($operation === 'claim') {
+        if (in_array($operation, ['prepare', 'claim'], true)) {
             $hash = Input::text($data, 'sha256', 64);
             if (!preg_match('/\A[a-f0-9]{64}\z/', $hash)) {
                 throw new BadRequestHttpException('La suma SHA-256 es inválida.');
@@ -127,7 +127,11 @@ final class ConnectorController
                 'installed' => Input::text($data, 'installed', 64),
             ];
             $response = $this->connections->withCredential($id, $token, fn (Connection $connection) =>
-                $pilots->claim($connection, $planId, $hash, $attempt, $module));
+                $operation === 'prepare' ? $pilots->prepare($connection, $planId, $hash, $attempt, $module)
+                    : $pilots->claim($connection, $planId, $hash, $attempt, $module));
+        } elseif ($operation === 'dispatch-status') {
+            $response = $this->connections->withCredential($id, $token, fn (Connection $connection) =>
+                $pilots->dispatchStatus($connection, $planId, $attempt));
         } else {
             $applied = $data['applied'] ?? null;
             if (!is_bool($applied)) {

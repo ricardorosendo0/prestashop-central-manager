@@ -61,7 +61,7 @@ final class Transport
                     throw new \RuntimeException('Invalid response from the central panel.');
                 }
 
-                return;
+                return $data;
             }
             if ($attempt === 2 || ($ok && !in_array($status, [502, 503, 504], true))) {
                 throw new \RuntimeException($status ? 'The central panel returned HTTP '.$status.'.' : 'The central panel could not be reached.');

@@ -35,6 +35,8 @@ const updateComponents = computed(() => {
 const updateStatuses = {
   planned: 'Planificada',
   queued: 'ZIP autorizado',
+  ready: 'Tienda lista',
+  dispatched: 'Orden enviada',
   running: 'En ejecución',
   applied: 'Actualizada',
   review: 'Requiere revisión',
@@ -59,6 +61,8 @@ const activityLabels = {
   'update.observed': 'Versión de destino observada',
   'update.cancelled': 'Plan de actualización cancelado',
   'update.zip_approved': 'Paquete ZIP autorizado',
+  'update.ready': 'Tienda lista para actualizar',
+  'update.dispatched': 'Ejecución ordenada desde el panel',
   'update.started': 'Actualización iniciada',
   'update.applied': 'Actualización aplicada',
   'update.review': 'Actualización pendiente de revisión',
@@ -181,6 +185,15 @@ function saveUpdate(event) {
     notice.value = sha256
       ? 'ZIP autorizado. Confirma la ejecución en Central Manager dentro de la tienda de pruebas.'
       : 'Plan registrado.'
+  })
+}
+
+function dispatchUpdate(id) {
+  run(async () => {
+    const path = '/api/shops/' + updateShopId.value + '/updates'
+    await send(path + '/' + id + '/dispatch', 'POST', {})
+    updateHistory.value = await api(path)
+    notice.value = 'Orden enviada a la tienda. Recarga el historial para consultar el resultado.'
   })
 }
 
@@ -448,7 +461,7 @@ onMounted(() => run(refresh))
             <button class="secondary" :disabled="busy" @click="closeUpdates">Cerrar</button>
           </div>
         </div>
-        <p class="mt-2 text-sm text-slate-600">Para el piloto de módulos ZIP, autoriza el paquete aquí y confirma la ejecución en el back office de la tienda de pruebas.</p>
+        <p class="mt-2 text-sm text-slate-600">Autoriza el ZIP y prepara el mismo archivo en la tienda de pruebas. Cuando aparezca «Tienda lista», pulsa «Ejecutar» aquí.</p>
         <form v-if="updateShop.connection.status === 'online' && updateComponents.length" class="mt-4 grid gap-3 sm:grid-cols-3" @submit.prevent="saveUpdate">
           <label class="label">Componente
             <select v-model="updateDraft.component" class="field" required>
@@ -478,14 +491,15 @@ onMounted(() => run(refresh))
               <p class="text-slate-600">{{ updateStatuses[entry.status] }} · {{ entry.source === 'zip' ? 'ZIP autorizado' : 'Catálogo oficial' }} · {{ date(entry.closedAt ?? entry.createdAt) }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-              <template v-if="entry.status === 'queued'">
+              <template v-if="['queued', 'ready', 'dispatched'].includes(entry.status)">
                 <p class="text-slate-600">Plan {{ entry.id }} · autorización hasta {{ date(entry.approvalExpiresAt) }}</p>
               </template>
               <label v-if="['planned', 'queued'].includes(entry.status) && entry.kind === 'module' && entry.source === 'zip' && entry.component !== 'pcmconnector' && updateShop.connection.moduleZipPilot" class="label">
                 Autorizar ZIP
                 <input type="file" class="field" accept=".zip" :disabled="busy" @change="approveModuleZip(entry.id, $event)">
               </label>
-              <button v-if="['planned', 'queued'].includes(entry.status)" class="link danger" :disabled="busy" @click="cancelUpdate(entry.id)">Cancelar plan</button>
+              <button v-if="entry.status === 'ready'" class="primary" :disabled="busy" @click="dispatchUpdate(entry.id)">Ejecutar</button>
+              <button v-if="['planned', 'queued', 'ready', 'dispatched'].includes(entry.status)" class="link danger" :disabled="busy" @click="cancelUpdate(entry.id)">Cancelar plan</button>
               <button v-if="entry.status === 'review' || (entry.status === 'running' && Date.parse(entry.approvalExpiresAt) + 900000 <= Date.now())"
                 class="link" :disabled="busy" @click="reviewUpdate(entry.id)">Cerrar revisión</button>
             </div>

@@ -246,6 +246,17 @@ final class PlatformTest extends WebTestCase
         $this->request($browser, 'POST', "$remote/claim", 401, $claim, token: bin2hex(random_bytes(32)));
         $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'sha256' => hash('sha256', 'different')], token: $token);
         $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'version' => '1.2.0'], token: $token);
+        $this->request($browser, 'POST', "$path/$id/dispatch", 409, [], $csrf);
+        $this->request($browser, 'POST', "$remote/prepare", 200, $claim, token: $token);
+        $this->request($browser, 'POST', "$remote/prepare", 200, $claim, token: $token);
+        self::assertSame('ready', $this->request($browser, 'GET', $path, 200)[0]['status']);
+        $this->request($browser, 'POST', "$remote/claim", 409, $claim, token: $token);
+        $this->request($browser, 'POST', "$path/$id/dispatch", 403, []);
+        self::assertFalse($this->request($browser, 'POST', "$remote/dispatch-status", 200, ['attempt' => $attempt], token: $token)['dispatched']);
+        $this->request($browser, 'POST', "$path/$id/dispatch", 204, [], $csrf);
+        $this->request($browser, 'POST', "$path/$id/dispatch", 204, [], $csrf);
+        self::assertTrue($this->request($browser, 'POST', "$remote/dispatch-status", 200, ['attempt' => $attempt], token: $token)['dispatched']);
+        $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'attempt' => str_repeat('a', 32)], token: $token);
         $this->request($browser, 'POST', "$remote/claim", 200, $claim, token: $token);
         $this->request($browser, 'POST', "$remote/claim", 200, $claim, token: $token);
         $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'attempt' => bin2hex(random_bytes(16))], token: $token);
@@ -256,7 +267,7 @@ final class PlatformTest extends WebTestCase
         $this->request($browser, 'POST', "$remote/finish", 200, $receipt, token: $token);
         self::assertSame('applied', $this->request($browser, 'GET', $path, 200)[0]['status']);
         $activity = array_column($this->request($browser, 'GET', '/api/dashboard', 200)['activity'], 'action');
-        foreach (['update.zip_approved', 'update.started', 'update.applied'] as $action) {
+        foreach (['update.zip_approved', 'update.ready', 'update.dispatched', 'update.started', 'update.applied'] as $action) {
             self::assertSame(1, count(array_keys($activity, $action, true)));
         }
 
