@@ -120,10 +120,21 @@ final class PlatformTest extends WebTestCase
         $report['sequence'] = 8;
         $this->request($browser, 'POST', $path.'/poll', 400, $report + ['theme' => 'classic'], token: $token);
         $report['theme'] = ['name' => 'classic', 'version' => '3.1.0'];
+        $report['modules'][0]['availableVersion'] = '1.3.0';
+        $this->request($browser, 'POST', $path.'/poll', 400, $report, token: $token);
+        $report['moduleScanAt'] = time();
         $this->request($browser, 'POST', $path.'/poll', 200, $report, token: $token);
         $connection = $this->request($browser, 'GET', '/api/dashboard', 200)['shops'][0]['connection'];
         self::assertSame('degraded', $connection['status']);
         self::assertSame($report['theme'], $connection['inventory']['theme']);
+        self::assertSame($report['moduleScanAt'], $connection['inventory']['moduleScanAt']);
+        self::assertSame('1.3.0', $connection['inventory']['modules'][0]['availableVersion']);
+        $report['sequence'] = 9;
+        $report['moduleScanAt'] -= 86401;
+        $this->request($browser, 'POST', $path.'/poll', 200, $report, token: $token);
+        $expired = $this->request($browser, 'GET', '/api/dashboard', 200)['shops'][0]['connection']['inventory'];
+        self::assertArrayNotHasKey('moduleScanAt', $expired);
+        self::assertArrayNotHasKey('availableVersion', $expired['modules'][0]);
 
         $this->request($browser, 'DELETE', '/api/shops/'.$shop.'/connection', 204, csrf: $csrf);
         $this->request($browser, 'DELETE', '/api/shops/'.$shop.'/connection', 204, csrf: $csrf);

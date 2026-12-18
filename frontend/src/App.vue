@@ -17,6 +17,10 @@ const editor = ref(null)
 const pairing = ref(null)
 const inventory = ref(null)
 const confirmation = ref(null)
+const freshModuleScan = computed(() => {
+  const scanAt = inventory.value?.connection.inventory.moduleScanAt
+  return scanAt && scanAt >= Date.now() / 1000 - 86400 ? scanAt : null
+})
 const updateShopId = ref(null)
 const updateHistory = ref([])
 const updateDraft = ref({ component: null, source: 'catalog', targetVersion: '' })
@@ -473,11 +477,15 @@ onMounted(() => run(refresh))
           <dt class="font-semibold">Tema activo</dt>
           <dd>{{ inventory.connection.inventory.theme.name }} · {{ inventory.connection.inventory.theme.version ?? 'Versión sin informar' }}</dd>
         </dl>
+        <p v-if="freshModuleScan" class="mt-3 text-sm text-slate-600">
+          Consulta del gestor de módulos · {{ date(new Date(freshModuleScan * 1000)) }}
+        </p>
+        <p v-else class="mt-3 text-sm text-slate-600">Para ver versiones sugeridas, usa la consulta de actualizaciones en el conector de la tienda.</p>
         <table class="mt-4 w-full text-left text-sm">
-          <thead class="border-b border-slate-200 text-slate-600"><tr><th scope="col" class="pb-3">Módulo</th><th scope="col" class="pb-3">Versión</th><th scope="col" class="pb-3">Estado</th></tr></thead>
+          <thead class="border-b border-slate-200 text-slate-600"><tr><th scope="col" class="pb-3">Módulo</th><th scope="col" class="pb-3">Versión</th><th scope="col" class="pb-3">Versión sugerida</th><th scope="col" class="pb-3">Estado</th></tr></thead>
           <tbody class="divide-y divide-slate-100">
             <tr v-for="module in inventory.connection.inventory.modules" :key="module.name">
-              <th scope="row" class="py-2 font-medium">{{ module.name }}</th><td>{{ module.version }}</td><td>{{ module.enabled ? 'Activo' : 'Inactivo' }}</td>
+              <th scope="row" class="py-2 font-medium">{{ module.name }}</th><td>{{ module.version }}</td><td>{{ (freshModuleScan && module.availableVersion) || "—" }}</td><td>{{ module.enabled ? 'Activo' : 'Inactivo' }}</td>
             </tr>
           </tbody>
         </table>

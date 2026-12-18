@@ -54,6 +54,10 @@ final class ConnectorController
             throw new BadRequestHttpException('El formato del inventario es inválido.');
         }
 
+        $scanAt = $data['moduleScanAt'] ?? null;
+        if ($scanAt !== null && (!is_int($scanAt) || $scanAt < 1 || $scanAt > time() + 300)) {
+            throw new BadRequestHttpException('La fecha de la consulta de módulos es inválida.');
+        }
         $inventory = [];
         foreach ($modules as $module) {
             if (!is_array($module) || !is_bool($module['enabled'] ?? null)) {
@@ -64,6 +68,18 @@ final class ConnectorController
                 throw new BadRequestHttpException('El inventario contiene módulos duplicados.');
             }
             $inventory[$name] = ['name' => $name, 'version' => Input::text($module, 'version', 64), 'enabled' => $module['enabled']];
+            if (isset($module['availableVersion'])) {
+                $available = Input::text($module, 'availableVersion', 64);
+                $installed = $inventory[$name]['version'];
+                if ($scanAt === null || !preg_match('/\A[0-9][a-zA-Z0-9.+_-]{0,63}\z/', $available)
+                    || !preg_match('/\A[0-9][a-zA-Z0-9.+_-]{0,63}\z/', $installed) || !version_compare($available, $installed, '>')
+                ) {
+                    throw new BadRequestHttpException('La versión sugerida del módulo es inválida.');
+                }
+                if ($scanAt >= time() - 86400) {
+                    $inventory[$name]['availableVersion'] = $available;
+                }
+            }
         }
         ksort($inventory, SORT_STRING);
         $theme = $data['theme'] ?? null;
@@ -76,6 +92,9 @@ final class ConnectorController
             'health' => $health,
             'modules' => array_values($inventory),
         ];
+        if ($scanAt !== null && $scanAt >= time() - 86400) {
+            $report['moduleScanAt'] = $scanAt;
+        }
         if ($theme !== null) {
             $report['theme'] = [
                 'name' => Input::text($theme, 'name', 96),

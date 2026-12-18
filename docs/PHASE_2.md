@@ -10,7 +10,13 @@ El conector comunica el nombre técnico y la versión del tema activo junto con 
 
 En **Tiendas → Actualizaciones**, un administrador puede seleccionar un módulo inventariado o el tema activo, registrar la versión de destino y elegir la fuente prevista. Para crear un plan se requiere una tienda en línea con una versión instalada conocida y una versión de destino superior. Cada componente puede tener un plan pendiente. El historial registra el alta, la cancelación y la primera vez que un informe de esa tienda muestra exactamente la versión de destino.
 
-«Versión de destino observada» indica que un informe coincide con el plan de seguimiento. Para ejecutar el primer piloto usa el flujo de ZIP descrito a continuación. La resolución de versiones del catálogo oficial y la ejecución de temas siguen pendientes.
+«Versión de destino observada» indica que un informe coincide con el plan de seguimiento. Para ejecutar el primer piloto usa el flujo de ZIP descrito a continuación. La confirmación de procedencia y la ejecución desde el catálogo oficial, así como la ejecución de temas, siguen pendientes.
+
+## Consultar versiones sugeridas de módulos
+
+Con el conector 0.2.5, un operador puede pulsar **Check module updates and send inventory** en la configuración de Central Manager de una tienda emparejada. El conector lee las versiones sugeridas para los módulos instalados desde el repositorio que usa el gestor de PrestaShop. En el panel, **Tiendas → Inventario** muestra la fecha de consulta y la columna **Versión sugerida**.
+
+El gestor puede combinar datos de Addons, disco y otros módulos. Una sugerencia sirve para planificar. La procedencia oficial, la compatibilidad y la disponibilidad de descarga se deben confirmar por separado. Una consulta vacía indica que el gestor no devolvió sugerencias para el inventario. El sondeo normal reutiliza los resultados durante 24 horas y deja de ofrecer una sugerencia si cambia la versión instalada del módulo.
 
 ## Piloto de módulos por ZIP en PrestaShop 1.7.8.11, 8.2.6, 9.2.1 y 9.2.2
 

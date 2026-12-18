@@ -27,7 +27,7 @@ class Pcmconnector extends Module
     {
         $this->name = 'pcmconnector';
         $this->tab = 'administration';
-        $this->version = '0.2.4';
+        $this->version = '0.2.5';
         $this->author = 'PrestaShop Central Manager';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => '9.99.99'];
@@ -104,7 +104,8 @@ class Pcmconnector extends Module
                 .'<button type="submit" class="btn btn-primary" name="pcm_action" value="pair">'.$this->l('Pair').'</button>';
         } else {
             $html .= '<p>'.$this->l('Paired to').' '.Tools::safeOutput($stored['endpoint']).'</p>'
-                .'<button type="submit" class="btn btn-primary" name="pcm_action" value="poll">'.$this->l('Send inventory now').'</button>';
+                .'<button type="submit" class="btn btn-primary" name="pcm_action" value="poll">'.$this->l('Send inventory now').'</button>'
+                .' <button type="submit" class="btn btn-default" name="pcm_action" value="scan_updates">'.$this->l('Check module updates and send inventory').'</button>';
         }
         if ($stored) {
             $html .= ' <button type="submit" class="btn btn-default" name="pcm_action" value="forget" formnovalidate>'.$this->l('Forget local credential').'</button>';
@@ -140,6 +141,9 @@ class Pcmconnector extends Module
                         break;
                     case 'poll':
                         $this->pollLocked();
+                        break;
+                    case 'scan_updates':
+                        $this->pollLocked(true);
                         break;
                     case 'apply_zip':
                         $this->applyPilot();
@@ -199,7 +203,7 @@ class Pcmconnector extends Module
         $this->save($settings);
     }
 
-    private function pollLocked()
+    private function pollLocked(bool $scan = false)
     {
         $settings = $this->settings();
         if (empty($settings['paired'])) {
@@ -211,6 +215,22 @@ class Pcmconnector extends Module
         $inventory = InventoryAdapter::forVersion(_PS_VERSION_);
         $modules = $inventory->read();
         $theme = $inventory->activeTheme();
+        if ($scan) {
+            $settings['moduleScan'] = ['at' => time(), 'versions' => $inventory->suggestedUpdates($modules)];
+        }
+        $snapshot = $settings['moduleScan'] ?? null;
+        if ($snapshot && $snapshot['at'] >= time() - 86400) {
+            foreach ($modules as &$module) {
+                $candidate = $snapshot['versions'][$module['name']] ?? null;
+                if ($candidate && $candidate['installed'] === $module['version']) {
+                    $module['availableVersion'] = $candidate['available'];
+                }
+            }
+            unset($module);
+        } else {
+            $snapshot = null;
+            unset($settings['moduleScan']);
+        }
         $settings['sequence']++;
         $this->save($settings);
         $token = (new Credentials(_COOKIE_KEY_))->open($settings['credential'], $scope);
@@ -221,6 +241,7 @@ class Pcmconnector extends Module
             'health' => (bool) Configuration::get('PS_SHOP_ENABLE') ? 'healthy' : 'degraded',
             'modules' => $modules,
             'theme' => $theme,
+            'moduleScanAt' => $snapshot['at'] ?? null,
         ], 'accepted');
     }
 
