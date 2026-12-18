@@ -15,7 +15,10 @@ const busy = ref(false)
 const login = ref({ email: '', password: '' })
 const editor = ref(null)
 const pairing = ref(null)
-const inventory = ref(null)
+const inventoryShopId = ref(null)
+const inventory = computed(() => dashboard.value?.shops.find(shop =>
+  shop.id === inventoryShopId.value && shop.connection.inventory
+))
 const confirmation = ref(null)
 const freshModuleScan = computed(() => {
   const scanAt = inventory.value?.connection.inventory.moduleScanAt
@@ -23,6 +26,21 @@ const freshModuleScan = computed(() => {
 })
 const updateShopId = ref(null)
 const updateHistory = ref([])
+const modulePlans = computed(() => new Map(updateHistory.value
+  .filter(plan => plan.kind === 'module' && ['planned', 'queued', 'ready', 'dispatched', 'running', 'review'].includes(plan.status))
+  .reverse()
+  .map(plan => [plan.component, plan])))
+const inventoryModules = computed(() => (inventory.value?.connection.inventory.modules ?? [])
+  .map(module => {
+    const plan = modulePlans.value.get(module.name)
+    const suggested = freshModuleScan.value ? module.availableVersion : null
+    return {
+      ...module, plan, suggested,
+      target: plan?.targetVersion ?? suggested,
+      ready: plan?.status === 'ready' && Date.parse(plan.approvalExpiresAt) > Date.now(),
+    }
+  })
+  .sort((left, right) => Number(Boolean(right.target)) - Number(Boolean(left.target))))
 const updateDraft = ref({ component: null, source: 'catalog', targetVersion: '' })
 const updateShop = computed(() => dashboard.value?.shops.find(shop => shop.id === updateShopId.value))
 const updateComponents = computed(() => {
@@ -131,7 +149,7 @@ async function refresh() {
 }
 
 function clearSession() {
-  session.value = dashboard.value = editor.value = pairing.value = inventory.value = confirmation.value = null
+  session.value = dashboard.value = editor.value = pairing.value = inventoryShopId.value = confirmation.value = null
   closeUpdates()
   users.value = []
   tab.value = 'Resumen'
@@ -143,12 +161,31 @@ function closeUpdates() {
   updateDraft.value = { component: null, source: 'catalog', targetVersion: '' }
 }
 
+function openInventory(shop) {
+  run(async () => {
+    const history = session.value.user.admin ? await api('/api/shops/' + shop.id + '/updates') : []
+    closeUpdates()
+    updateHistory.value = history
+    inventoryShopId.value = shop.id
+  })
+}
+
+function refreshInventory() {
+  run(async () => {
+    const id = inventoryShopId.value
+    await refresh()
+    if (inventoryShopId.value === id && inventory.value && session.value.user.admin) {
+      updateHistory.value = await api('/api/shops/' + id + '/updates')
+    }
+  })
+}
+
 function openUpdates(shop, module = null) {
   run(async () => {
     const suggested = freshModuleScan.value && module?.availableVersion
     const history = await api('/api/shops/' + shop.id + '/updates')
     closeUpdates()
-    inventory.value = null
+    inventoryShopId.value = null
     updateShopId.value = shop.id
     updateHistory.value = history
     if (module) {
@@ -188,12 +225,12 @@ function saveUpdate(event) {
   })
 }
 
-function dispatchUpdate(id) {
+function dispatchUpdate(id, shopId = updateShopId.value) {
   run(async () => {
-    const path = '/api/shops/' + updateShopId.value + '/updates'
+    const path = '/api/shops/' + shopId + '/updates'
     await send(path + '/' + id + '/dispatch', 'POST', {})
     updateHistory.value = await api(path)
-    notice.value = 'Orden enviada a la tienda. Recarga el historial para consultar el resultado.'
+    notice.value = 'Orden enviada a la tienda. Recarga para consultar el resultado.'
   })
 }
 
@@ -288,7 +325,7 @@ function confirmRemoval() {
     await send(confirmation.value.path, 'DELETE')
     confirmation.value = null
     pairing.value = null
-    inventory.value = null
+    inventoryShopId.value = null
     await refresh()
     notice.value = 'Operación completada.'
   })
@@ -347,7 +384,7 @@ onMounted(() => run(refresh))
         <button v-for="item in tabs" :key="item" :aria-current="tab === item ? 'page' : undefined"
           class="border-b-2 px-3 py-4 text-sm font-semibold"
           :class="tab === item ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-600 hover:text-teal-800'"
-          @click="tab = item; editor = pairing = inventory = confirmation = null; closeUpdates()">{{ item }}</button>
+          @click="tab = item; editor = pairing = inventoryShopId = confirmation = null; closeUpdates()">{{ item }}</button>
       </div>
     </nav>
     <main v-if="dashboard" class="mx-auto grid max-w-7xl gap-5 px-5 py-8 sm:px-8">
@@ -439,7 +476,7 @@ onMounted(() => run(refresh))
                 <p v-if="shop.connection.lastSeenAt" class="mt-1 text-xs text-slate-500">{{ date(shop.connection.lastSeenAt) }}</p>
               </td>
               <td><div class="flex flex-wrap justify-end gap-x-3 gap-y-1">
-                <button v-if="shop.connection.inventory" class="link" @click="inventory = shop; closeUpdates()">Inventario</button>
+                <button v-if="shop.connection.inventory" class="link" :disabled="busy" @click="openInventory(shop)">Inventario</button>
                 <template v-if="session.user.admin">
                   <button class="link" :disabled="busy" @click="openUpdates(shop)">Actualizaciones</button>
                   <button class="link" @click="openEditor('shops', shop)">Editar</button>
@@ -510,7 +547,13 @@ onMounted(() => run(refresh))
       </section>
 
       <section v-if="tab === 'Tiendas' && inventory" class="panel">
-        <div class="flex items-center justify-between gap-3"><h2 class="font-bold">Inventario de {{ inventory.name }}</h2><button class="secondary" @click="inventory = null">Cerrar</button></div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-bold">Inventario de {{ inventory.name }}</h2>
+          <div class="flex gap-2">
+            <button class="secondary" :disabled="busy" @click="refreshInventory">Recargar</button>
+            <button class="secondary" :disabled="busy" @click="inventoryShopId = null">Cerrar</button>
+          </div>
+        </div>
         <p class="mt-2 text-sm text-slate-600">PrestaShop {{ inventory.connection.inventory.prestashop }} · PHP {{ inventory.connection.inventory.php }}</p>
         <dl v-if="inventory.connection.inventory.theme" class="mt-4 flex flex-wrap gap-x-3 text-sm">
           <dt class="font-semibold">Tema activo</dt>
@@ -520,18 +563,33 @@ onMounted(() => run(refresh))
           Consulta del gestor de módulos · {{ date(new Date(freshModuleScan * 1000)) }}
         </p>
         <p v-else class="mt-3 text-sm text-slate-600">Para ver versiones sugeridas, usa la consulta de actualizaciones en el conector de la tienda.</p>
-        <table class="mt-4 w-full text-left text-sm">
-          <thead class="border-b border-slate-200 text-slate-600"><tr><th scope="col" class="pb-3">Módulo</th><th scope="col" class="pb-3">Versión</th><th scope="col" class="pb-3">Versión sugerida</th><th scope="col" class="pb-3">Estado</th><th v-if="session.user.admin && inventory.connection.status === 'online'" scope="col" class="pb-3">Acciones</th></tr></thead>
-          <tbody class="divide-y divide-slate-100">
-            <tr v-for="module in inventory.connection.inventory.modules" :key="module.name">
-              <th scope="row" class="py-2 font-medium">{{ module.name }}</th><td>{{ module.version }}</td><td>{{ (freshModuleScan && module.availableVersion) || "—" }}</td><td>{{ module.enabled ? 'Activo' : 'Inactivo' }}</td>
-              <td v-if="session.user.admin && inventory.connection.status === 'online'">
-                <button class="link" :disabled="busy" :aria-label="'Preparar actualización de ' + module.name"
-                  @click="openUpdates(inventory, module)">Preparar actualización</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <ul v-if="inventoryModules.length" class="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200">
+          <li v-for="module in inventoryModules" :key="module.name"
+            class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div class="min-w-0">
+              <p class="break-all font-semibold">{{ module.name }}</p>
+              <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+                <span>Instalada {{ module.version }}</span>
+                <span v-if="module.target" class="rounded-full bg-teal-50 px-2 py-0.5 font-semibold text-teal-900">
+                  {{ module.plan && module.target !== module.suggested ? 'Destino' : 'Disponible' }} {{ module.target }}
+                </span>
+                <span v-if="module.suggested && module.suggested !== module.target">Disponible {{ module.suggested }}</span>
+                <span>{{ module.enabled ? 'Activo' : 'Inactivo' }}</span>
+              </p>
+              <p v-if="module.plan" class="mt-1 text-sm text-slate-600">{{ updateStatuses[module.plan.status] }}</p>
+            </div>
+            <div v-if="session.user.admin" class="shrink-0">
+              <button v-if="module.ready" class="primary" :disabled="busy" :aria-label="'Actualizar ' + module.name"
+                @click="dispatchUpdate(module.plan.id, inventory.id)">Actualizar</button>
+              <button v-else-if="module.plan" class="secondary" :disabled="busy" :aria-label="'Ver plan de ' + module.name"
+                @click="openUpdates(inventory)">Ver plan</button>
+              <button v-else-if="module.suggested && inventory.connection.status === 'online'" class="primary"
+                :disabled="busy" :aria-label="'Actualizar ' + module.name"
+                @click="openUpdates(inventory, module)">Actualizar</button>
+            </div>
+          </li>
+        </ul>
+        <p v-else class="mt-4 text-sm text-slate-600">El conector no ha informado de módulos instalados.</p>
       </section>
 
       <section v-if="tab === 'Actividad' || tab === 'Resumen'" class="panel">

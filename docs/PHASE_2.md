@@ -10,13 +10,13 @@ El conector comunica el nombre técnico y la versión del tema activo junto con 
 
 En **Tiendas → Actualizaciones**, un administrador puede seleccionar un módulo inventariado o el tema activo, registrar la versión de destino y elegir la fuente prevista. Para crear un plan se requiere una tienda en línea con una versión instalada conocida y una versión de destino superior. Cada componente puede tener un plan pendiente. El historial registra el alta, la cancelación y la primera vez que un informe de esa tienda muestra exactamente la versión de destino.
 
-Desde **Tiendas → Inventario** puedes usar **Preparar actualización** en la fila de un módulo. El panel selecciona la tienda y el módulo, y propone la versión sugerida si la consulta sigue vigente. En las tiendas del piloto ZIP, puedes seleccionar el paquete al guardar el plan. El panel registra su huella y muestra el ID que se confirma desde Central Manager en la tienda de pruebas.
+En **Tiendas → Inventario**, cada módulo muestra su versión instalada. Si la consulta del gestor devuelve una versión más reciente, la fila muestra **Disponible** y el botón **Actualizar** abre el formulario con esa versión y el módulo ya seleccionados. Puedes autorizar el ZIP desde ese formulario en las tiendas del piloto. Tras preparar el paquete en la tienda, pulsa **Recargar** en el inventario. En cuanto la fila muestre **Tienda lista**, **Actualizar** envía la orden directamente para ese módulo. Usa **Ver plan** para revisar el progreso y **Tiendas → Actualizaciones** para registrar manualmente un destino cuando el gestor no proporciona sugerencias.
 
 «Versión de destino observada» indica que un informe coincide con el plan de seguimiento. Para ejecutar el primer piloto usa el flujo de ZIP descrito a continuación. La confirmación de procedencia y la ejecución desde el catálogo oficial, así como la ejecución de temas, siguen pendientes.
 
 ## Consultar versiones sugeridas de módulos
 
-Con el conector 0.2.5, un operador puede pulsar **Check module updates and send inventory** en la configuración de Central Manager de una tienda emparejada. El conector lee las versiones sugeridas para los módulos instalados desde el repositorio que usa el gestor de PrestaShop. En el panel, **Tiendas → Inventario** muestra la fecha de consulta y la columna **Versión sugerida**.
+Con el conector 0.2.5, un operador puede pulsar **Check module updates and send inventory** en la configuración de Central Manager de una tienda emparejada. El conector lee las versiones sugeridas para los módulos instalados desde el repositorio que usa el gestor de PrestaShop. En el panel, **Tiendas → Inventario** muestra la fecha de consulta y la versión disponible en cada fila.
 
 El gestor puede combinar datos de Addons, disco y otros módulos. Una sugerencia sirve para planificar. La procedencia oficial, la compatibilidad y la disponibilidad de descarga se deben confirmar por separado. Una consulta vacía indica que el gestor no devolvió sugerencias para el inventario. El sondeo normal reutiliza los resultados durante 24 horas y deja de ofrecer una sugerencia si cambia la versión instalada del módulo.
 
