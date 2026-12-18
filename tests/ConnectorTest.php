@@ -16,9 +16,20 @@ namespace App\Tests\Fixture {
             return $name === 'catalog';
         }
     }
+
+    final class ContextApi
+    {
+        public static ?object $theme = null;
+
+        public static function getContext(): object
+        {
+            return (object) ['shop' => (object) ['theme' => self::$theme]];
+        }
+    }
 }
 
 namespace App\Tests {
+    use App\Tests\Fixture\ContextApi;
     use App\Tests\Fixture\ModuleApi;
     use PcmConnector\Credentials;
     use PcmConnector\InventoryAdapter;
@@ -57,6 +68,25 @@ namespace App\Tests {
         {
             $this->expectException(\InvalidArgumentException::class);
             InventoryAdapter::forVersion('10.0.0');
+        }
+
+        public function testActiveThemeKeepsAnUnknownVersionDistinctFromAMissingTheme(): void
+        {
+            class_alias(ContextApi::class, 'Context');
+            $adapter = InventoryAdapter::forVersion('9.2.1');
+            self::assertNull($adapter->activeTheme());
+            ContextApi::$theme = new class {
+                public function getName(): string
+                {
+                    return 'classic';
+                }
+
+                public function get(string $name): ?string
+                {
+                    return null;
+                }
+            };
+            self::assertSame(['name' => 'classic', 'version' => null], $adapter->activeTheme());
         }
 
         public function testProtectedCredentialCannotBeTransferredToAnotherEndpoint(): void

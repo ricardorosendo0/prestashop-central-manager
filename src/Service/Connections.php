@@ -13,7 +13,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 final class Connections
 {
-    public function __construct(private EntityManagerInterface $db, private ClockInterface $clock)
+    public function __construct(private EntityManagerInterface $db, private ClockInterface $clock, private UpdatePlans $updates)
     {
     }
 
@@ -113,6 +113,7 @@ final class Connections
             $connection->lastReportSequence = $sequence;
             $connection->pairingHash = null;
             $connection->pairingExpiresAt = null;
+            $this->updates->verify($connection->shop, $inventory);
         });
     }
 

@@ -7,8 +7,10 @@ use App\Entity\Client;
 use App\Entity\Connection;
 use App\Entity\Shop;
 use App\Entity\User;
+use App\Entity\UpdatePlan;
 use App\Service\Connections;
 use App\Service\Input;
+use App\Service\UpdatePlans;
 use Doctrine\DBAL\Exception\ConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -192,6 +194,40 @@ final class ManagementController extends AbstractController
         }
 
         return $this->json($connections->issue($shop, $user), 201, ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/shops/{id}/updates', requirements: ['id' => '\d+'], methods: ['GET', 'POST'])]
+    #[Route('/shops/{id}/updates/{planId}', requirements: ['id' => '\d+', 'planId' => '\d+'], methods: ['DELETE'])]
+    public function updates(int $id, Request $request, UpdatePlans $updates, ?int $planId = null): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_ADMIN');
+        $actor = $request->isMethod('GET') ? $this->user() : $this->authorizeWrite($request);
+        $shop = $this->findShop($id, $actor);
+        if ($request->isMethod('DELETE')) {
+            $updates->cancel($shop, $planId, $actor);
+
+            return $this->json(null, 204);
+        }
+        if ($request->isMethod('POST')) {
+            $plan = $updates->create($shop, $actor, Input::json($request));
+
+            return $this->json($this->updateData($plan), 201);
+        }
+        $repository = $this->db->getRepository(UpdatePlan::class);
+        $plans = $repository->findBy(['shop' => $shop, 'status' => 'planned'], ['id' => 'DESC']);
+        $history = $repository->findBy(['shop' => $shop, 'status' => ['observed', 'cancelled']], ['id' => 'DESC'], 50);
+
+        return $this->json(array_map($this->updateData(...), [...$plans, ...$history]), headers: ['Cache-Control' => 'no-store']);
+    }
+
+    private function updateData(UpdatePlan $plan): array
+    {
+        return [
+            'id' => $plan->id, 'kind' => $plan->kind, 'component' => $plan->component,
+            'currentVersion' => $plan->currentVersion, 'targetVersion' => $plan->targetVersion,
+            'source' => $plan->source, 'status' => $plan->status,
+            'createdAt' => $plan->createdAt->format(DATE_ATOM), 'closedAt' => $plan->closedAt?->format(DATE_ATOM),
+        ];
     }
 
     private function user(): User

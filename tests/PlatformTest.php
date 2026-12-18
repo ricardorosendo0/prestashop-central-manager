@@ -133,6 +133,68 @@ final class PlatformTest extends WebTestCase
         self::assertSame(1, count(array_keys(array_column($view['activity'], 'action'), 'connection.revoked', true)));
     }
 
+    public function testUpdatesRequireAnAuthorizedShopAndVerifyTheReportedTargetVersion(): void
+    {
+        $browser = self::createClient();
+        $owner = $this->createAdmin();
+        $csrf = $this->signIn($browser, $owner);
+        $client = $this->request($browser, 'POST', '/api/clients', 201, ['name' => 'Update fixture'], $csrf)['id'];
+        $shop = $this->request($browser, 'POST', '/api/shops', 201, [
+            'clientId' => $client, 'name' => 'Update fixture', 'url' => 'https://shop.example',
+        ], $csrf)['id'];
+        $path = "/api/shops/$shop/updates";
+        $incoming = ['kind' => 'module', 'component' => 'catalog', 'source' => 'catalog', 'targetVersion' => '1.3.0'];
+        $this->request($browser, 'POST', $path, 403, $incoming);
+        $this->request($browser, 'POST', $path, 409, $incoming, $csrf);
+
+        $pair = $this->request($browser, 'POST', "/api/shops/$shop/connection", 201, csrf: $csrf);
+        $poll = '/api/connector/'.$pair['id'];
+        $token = bin2hex(random_bytes(32));
+        $this->request($browser, 'POST', $poll.'/pair', 200, ['code' => $pair['code']], token: $token);
+        $report = [
+            'sequence' => 1, 'prestashop' => '9.2.1', 'php' => '8.5.14', 'health' => 'healthy',
+            'modules' => [['name' => 'catalog', 'version' => '1.2.3', 'enabled' => true]],
+            'theme' => ['name' => 'classic', 'version' => '3.1.0'],
+        ];
+        $this->request($browser, 'POST', $poll.'/poll', 200, $report, token: $token);
+        $this->request($browser, 'POST', $path, 409, [...$incoming, 'targetVersion' => '1.0.0'], $csrf);
+        $module = $this->request($browser, 'POST', $path, 201, $incoming, $csrf);
+        self::assertSame('1.2.3', $module['currentVersion']);
+        self::assertSame($module['id'], $this->request($browser, 'POST', $path, 201, $incoming, $csrf)['id']);
+        $this->request($browser, 'POST', $path, 409, [...$incoming, 'targetVersion' => '1.4.0'], $csrf);
+        $theme = $this->request($browser, 'POST', $path, 201, [
+            'kind' => 'theme', 'component' => 'classic', 'source' => 'zip', 'targetVersion' => '3.2.0',
+        ], $csrf);
+
+        $browser->restart();
+        $foreign = $this->signIn($browser, $this->createAdmin());
+        $this->request($browser, 'GET', $path, 404);
+        $this->request($browser, 'DELETE', $path.'/'.$module['id'], 404, csrf: $foreign);
+        $this->request($browser, 'POST', $poll.'/poll', 200, [
+            ...$report, 'modules' => [['name' => 'catalog', 'version' => '1.3.0', 'enabled' => true]],
+        ], token: $token);
+        $this->request($browser, 'POST', $poll.'/poll', 200, [
+            ...$report, 'sequence' => 2, 'modules' => [['name' => 'catalog', 'version' => '1.3.0', 'enabled' => true]],
+        ], token: $token);
+        $this->request($browser, 'POST', $poll.'/poll', 200, [
+            ...$report, 'sequence' => 3, 'modules' => [['name' => 'catalog', 'version' => '1.3.0', 'enabled' => true]],
+        ], token: $token);
+
+        $browser->restart();
+        $csrf = $this->signIn($browser, $owner);
+        $history = array_column($this->request($browser, 'GET', $path, 200), 'status', 'id');
+        self::assertSame('observed', $history[$module['id']]);
+        self::assertSame('planned', $history[$theme['id']]);
+        $this->request($browser, 'DELETE', $path.'/'.$module['id'], 409, csrf: $csrf);
+        $this->request($browser, 'DELETE', $path.'/'.$theme['id'], 204, csrf: $csrf);
+        $this->request($browser, 'DELETE', $path.'/'.$theme['id'], 204, csrf: $csrf);
+        $history = array_column($this->request($browser, 'GET', $path, 200), 'status', 'id');
+        self::assertSame('cancelled', $history[$theme['id']]);
+        $activity = array_column($this->request($browser, 'GET', '/api/dashboard', 200)['activity'], 'action');
+        self::assertSame(1, count(array_keys($activity, 'update.observed', true)));
+        self::assertSame(1, count(array_keys($activity, 'update.cancelled', true)));
+    }
+
     private function createAdmin(): string
     {
         $container = self::getContainer();

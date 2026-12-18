@@ -17,6 +17,22 @@ const editor = ref(null)
 const pairing = ref(null)
 const inventory = ref(null)
 const confirmation = ref(null)
+const updateShopId = ref(null)
+const updateHistory = ref([])
+const updateDraft = ref({ component: null, source: 'catalog', targetVersion: '' })
+const updateShop = computed(() => dashboard.value?.shops.find(shop => shop.id === updateShopId.value))
+const updateComponents = computed(() => {
+  const report = updateShop.value?.connection.inventory
+  if (!report) return []
+  const components = report.modules.map(module => ({ kind: 'module', ...module }))
+  if (report.theme?.version) components.unshift({ kind: 'theme', ...report.theme })
+  return components
+})
+const updateStatuses = {
+  planned: 'Planificada',
+  observed: 'Versión de destino observada',
+  cancelled: 'Cancelada',
+}
 
 const statusLabels = {
   online: 'En línea', degraded: 'Degradada', stale: 'Sin señal reciente',
@@ -30,6 +46,9 @@ const activityLabels = {
   'user.deleted': 'Usuario eliminado', 'connection.code_issued': 'Código de emparejamiento emitido',
   'connection.paired': 'Tienda emparejada', 'connection.revoked': 'Conexión revocada',
   'connection.inventory_received': 'Inventario recibido',
+  'update.planned': 'Actualización planificada',
+  'update.observed': 'Versión de destino observada',
+  'update.cancelled': 'Plan de actualización cancelado',
 }
 const tabs = computed(() => ['Resumen', 'Clientes', 'Tiendas', 'Actividad', ...(session.value?.user?.admin ? ['Usuarios'] : [])])
 const counters = computed(() => {
@@ -95,8 +114,53 @@ async function refresh() {
 
 function clearSession() {
   session.value = dashboard.value = editor.value = pairing.value = inventory.value = confirmation.value = null
+  closeUpdates()
   users.value = []
   tab.value = 'Resumen'
+}
+
+function closeUpdates() {
+  updateShopId.value = null
+  updateHistory.value = []
+  updateDraft.value = { component: null, source: 'catalog', targetVersion: '' }
+}
+
+function openUpdates(shop) {
+  run(async () => {
+    const history = await api('/api/shops/' + shop.id + '/updates')
+    closeUpdates()
+    inventory.value = null
+    updateShopId.value = shop.id
+    updateHistory.value = history
+  })
+}
+
+function refreshUpdates() {
+  run(async () => {
+    const id = updateShopId.value
+    await refresh()
+    if (updateShopId.value === id && updateShop.value) updateHistory.value = await api('/api/shops/' + id + '/updates')
+  })
+}
+
+function saveUpdate() {
+  run(async () => {
+    const { component, source, targetVersion } = updateDraft.value
+    const path = '/api/shops/' + updateShopId.value + '/updates'
+    await send(path, 'POST', { kind: component.kind, component: component.name, source, targetVersion })
+    updateHistory.value = await api(path)
+    updateDraft.value = { component: null, source: 'catalog', targetVersion: '' }
+    notice.value = 'Plan registrado.'
+  })
+}
+
+function cancelUpdate(id) {
+  run(async () => {
+    const path = '/api/shops/' + updateShopId.value + '/updates'
+    await send(path + '/' + id, 'DELETE')
+    updateHistory.value = await api(path)
+    notice.value = 'Plan cancelado.'
+  })
 }
 
 function signIn() {
@@ -208,7 +272,7 @@ onMounted(() => run(refresh))
         <button v-for="item in tabs" :key="item" :aria-current="tab === item ? 'page' : undefined"
           class="border-b-2 px-3 py-4 text-sm font-semibold"
           :class="tab === item ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-600 hover:text-teal-800'"
-          @click="tab = item; editor = pairing = inventory = confirmation = null">{{ item }}</button>
+          @click="tab = item; editor = pairing = inventory = confirmation = null; closeUpdates()">{{ item }}</button>
       </div>
     </nav>
     <main v-if="dashboard" class="mx-auto grid max-w-7xl gap-5 px-5 py-8 sm:px-8">
@@ -300,8 +364,9 @@ onMounted(() => run(refresh))
                 <p v-if="shop.connection.lastSeenAt" class="mt-1 text-xs text-slate-500">{{ date(shop.connection.lastSeenAt) }}</p>
               </td>
               <td><div class="flex flex-wrap justify-end gap-x-3 gap-y-1">
-                <button v-if="shop.connection.inventory" class="link" @click="inventory = shop">Inventario</button>
+                <button v-if="shop.connection.inventory" class="link" @click="inventory = shop; closeUpdates()">Inventario</button>
                 <template v-if="session.user.admin">
+                  <button class="link" :disabled="busy" @click="openUpdates(shop)">Actualizaciones</button>
                   <button class="link" @click="openEditor('shops', shop)">Editar</button>
                   <button v-if="['unpaired', 'revoked', 'pending'].includes(shop.connection.status)" class="link" :disabled="busy" @click="issueCode(shop)">Emitir código</button>
                   <button v-if="!['unpaired', 'revoked'].includes(shop.connection.status)" class="danger" @click="remove('/api/shops/' + shop.id + '/connection', '¿Revocar la conexión de ' + shop.name + '?')">Revocar</button>
@@ -311,6 +376,45 @@ onMounted(() => run(refresh))
             </tr>
           </tbody>
         </table>
+      </section>
+
+      <section v-if="tab === 'Tiendas' && updateShop" class="panel">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-bold">Actualizaciones de {{ updateShop.name }}</h2>
+          <div class="flex gap-2">
+            <button class="secondary" :disabled="busy" @click="refreshUpdates">Recargar</button>
+            <button class="secondary" :disabled="busy" @click="closeUpdates">Cerrar</button>
+          </div>
+        </div>
+        <p class="mt-2 text-sm text-slate-600">Aplica el cambio desde el back office de la tienda. El panel compara cada plan con los informes del conector.</p>
+        <form v-if="updateShop.connection.status === 'online' && updateComponents.length" class="mt-4 grid gap-3 sm:grid-cols-3" @submit.prevent="saveUpdate">
+          <label class="label">Componente
+            <select v-model="updateDraft.component" class="field" required>
+              <option :value="null" disabled>Seleccionar</option>
+              <option v-for="item in updateComponents" :key="item.kind + item.name" :value="item">{{ item.kind === 'theme' ? 'Tema' : 'Módulo' }} · {{ item.name }} ({{ item.version }})</option>
+            </select>
+          </label>
+          <label class="label">Fuente prevista
+            <select v-model="updateDraft.source" class="field">
+              <option value="catalog">Catálogo oficial</option><option value="zip">ZIP autorizado</option>
+            </select>
+          </label>
+          <label class="label">Versión de destino
+            <input v-model.trim="updateDraft.targetVersion" class="field" required maxlength="64">
+          </label>
+          <div class="sm:col-span-3"><button type="submit" class="primary" :disabled="busy">Guardar plan</button></div>
+        </form>
+        <p v-else class="mt-4 text-sm text-slate-600">Para registrar un plan, la tienda debe estar en línea y haber enviado su inventario.</p>
+        <ul v-if="updateHistory.length" class="mt-5 divide-y divide-slate-100">
+          <li v-for="entry in updateHistory" :key="entry.id" class="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+            <div>
+              <p class="font-semibold">{{ entry.component }} · {{ entry.currentVersion }} → {{ entry.targetVersion }}</p>
+              <p class="text-slate-600">{{ updateStatuses[entry.status] }} · {{ entry.source === 'zip' ? 'ZIP autorizado' : 'Catálogo oficial' }} · {{ date(entry.closedAt ?? entry.createdAt) }}</p>
+            </div>
+            <button v-if="entry.status === 'planned'" class="link danger" :disabled="busy" @click="cancelUpdate(entry.id)">Cancelar plan</button>
+          </li>
+        </ul>
+        <p v-else class="mt-5 text-sm text-slate-600">Aún no hay planes para esta tienda.</p>
       </section>
 
       <section v-if="tab === 'Tiendas' && inventory" class="panel">

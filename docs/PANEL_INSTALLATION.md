@@ -59,7 +59,7 @@ Por defecto, el instalador crea `.pcm-panel-…` junto a la raíz pública, dent
 
 Si la instalación falla, corrige la conexión o vuelve a introducir los mismos datos de conexión y de administrador para reanudarla. Las migraciones de MySQL y MariaDB pueden dejar tablas parciales si se interrumpen. Si el reintento falla por un esquema parcial, selecciona otra base vacía dedicada al panel en el mismo asistente. Al cambiar la conexión, el asistente comprueba que la nueva base esté vacía antes de usarla y conserva los datos de la base anterior.
 
-El paquete está destinado a instalaciones nuevas. Las actualizaciones sobre una instalación existente requieren un procedimiento de actualización.
+Los paquetes de la fase 2 aplican las migraciones pendientes al abrir la URL habitual tras extraer el ZIP sobre la instalación existente. Conserva el directorio privado y guarda una copia de la base y de los archivos antes de reemplazar el paquete. El inicio de sesión sigue usando la cuenta existente. [Fase 2](PHASE_2.md#actualizar-el-panel-existente-en-un-alojamiento)
 
 ## Preparar el ZIP desde el código fuente
 
