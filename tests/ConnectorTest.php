@@ -16,9 +16,20 @@ namespace App\Tests\Fixture {
             return $name === 'catalog';
         }
     }
+
+    final class ContextApi
+    {
+        public static ?object $theme = null;
+
+        public static function getContext(): object
+        {
+            return (object) ['shop' => (object) ['theme' => self::$theme]];
+        }
+    }
 }
 
 namespace App\Tests {
+    use App\Tests\Fixture\ContextApi;
     use App\Tests\Fixture\ModuleApi;
     use PcmConnector\Credentials;
     use PcmConnector\InventoryAdapter;
@@ -53,10 +64,52 @@ namespace App\Tests {
             ], $adapter->read());
         }
 
+        public function testSuggestedVersionsUseTheLatestValidVersionForInstalledModules(): void
+        {
+            $module = static function (string $name, string $version): object {
+                return new class($name, $version) {
+                    public function __construct(private string $name, private string $version) {}
+
+                    public function get(string $key): string
+                    {
+                        return $key === 'name' ? $this->name : $this->version;
+                    }
+                };
+            };
+
+            self::assertSame(['search' => ['installed' => '1.0', 'available' => '1.3']],
+                InventoryAdapter::compareModuleVersions([
+                    ['name' => 'search', 'version' => '1.0'],
+                    ['name' => 'catalog', 'version' => '2.1'],
+                ], [
+                    $module('search', '1.3'), $module('search', '1.2'), $module('catalog', '2.0'),
+                    $module('catalog', 'unknown'), $module('uninstalled', '4.0'),
+                ]));
+        }
+
         public function testVersionOutsideMatrixIsRejected(): void
         {
             $this->expectException(\InvalidArgumentException::class);
             InventoryAdapter::forVersion('10.0.0');
+        }
+
+        public function testActiveThemeKeepsAnUnknownVersionDistinctFromAMissingTheme(): void
+        {
+            class_alias(ContextApi::class, 'Context');
+            $adapter = InventoryAdapter::forVersion('9.2.1');
+            self::assertNull($adapter->activeTheme());
+            ContextApi::$theme = new class {
+                public function getName(): string
+                {
+                    return 'classic';
+                }
+
+                public function get(string $name): ?string
+                {
+                    return null;
+                }
+            };
+            self::assertSame(['name' => 'classic', 'version' => null], $adapter->activeTheme());
         }
 
         public function testProtectedCredentialCannotBeTransferredToAnotherEndpoint(): void

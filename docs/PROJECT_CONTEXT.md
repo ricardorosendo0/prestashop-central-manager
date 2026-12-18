@@ -9,7 +9,7 @@ Panel central para administrar inicialmente **81 tiendas PrestaShop** de varios 
 - Backend: **Symfony**, Doctrine ORM/Migrations, Symfony Security, Messenger y Scheduler. No Laravel.
 - Frontend: **Vue 3 + Tailwind CSS**.
 - Persistencia: MariaDB/MySQL.
-- Conector: módulo PHP ligero instalable en cada tienda, compatible por adaptadores y pruebas separadas con **PrestaShop 1.7, 8 y 9**.
+- Conector: módulo PHP ligero instalable en cada tienda, compatible desde **PrestaShop 1.7.8.11**, con adaptadores y pruebas separadas para las ramas 1.7, 8 y 9.
 - Comunicación: **HTTPS**, preferiblemente polling saliente del conector para recoger trabajos; no depender de SSH, Plesk ni cPanel.
 - Repositorio: `ricardorosendo0/prestashop-central-manager`.
 - Desarrollo: **Codex Cloud de OpenAI**; trabajar en rama de funcionalidad, pruebas y Pull Request para revisión antes de fusionar a `main`.
@@ -45,7 +45,7 @@ La prueba de aceptación es completar ese flujo con el paquete publicado y una b
 - La compatibilidad con cada versión de PrestaShop debe verificarse; no presumir APIs idénticas.
 
 ## Desarrollo posterior, no incluido en fase 1
-Orquestación de actualizaciones de módulos con Symfony Messenger, colas, reintentos, historial de ejecución, compatibilidad y estrategias de recuperación. Diseñar extensibilidad, pero no adelantar operaciones destructivas.
+Orquestación de actualizaciones de módulos y temas con sondeo del conector, historial, compatibilidad y recuperación. Las fuentes aprobadas son el catálogo oficial de PrestaShop y archivos ZIP de procedencia autorizada. El desarrollo y la validación se realizan por incrementos en tiendas de prueba. Consulta el [estado de la fase 2](PHASE_2.md).
 
 ## Protocolo para Codex Cloud
 1. Leer `AGENTS.md`, este documento, `README.md` e Issue #1 antes de programar.

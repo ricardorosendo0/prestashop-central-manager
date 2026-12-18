@@ -7,8 +7,11 @@ use App\Entity\Client;
 use App\Entity\Connection;
 use App\Entity\Shop;
 use App\Entity\User;
+use App\Entity\UpdatePlan;
 use App\Service\Connections;
 use App\Service\Input;
+use App\Service\ModulePilots;
+use App\Service\UpdatePlans;
 use Doctrine\DBAL\Exception\ConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -194,6 +197,78 @@ final class ManagementController extends AbstractController
         return $this->json($connections->issue($shop, $user), 201, ['Cache-Control' => 'no-store']);
     }
 
+    #[Route('/shops/{id}/updates', requirements: ['id' => '\d+'], methods: ['GET', 'POST'])]
+    #[Route('/shops/{id}/updates/{planId}', requirements: ['id' => '\d+', 'planId' => '\d+'], methods: ['DELETE'])]
+    public function updates(int $id, Request $request, UpdatePlans $updates, ?int $planId = null): JsonResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_ADMIN');
+        $actor = $request->isMethod('GET') ? $this->user() : $this->authorizeWrite($request);
+        $shop = $this->findShop($id, $actor);
+        if ($request->isMethod('DELETE')) {
+            $updates->cancel($shop, $planId, $actor);
+
+            return $this->json(null, 204);
+        }
+        if ($request->isMethod('POST')) {
+            $plan = $updates->create($shop, $actor, Input::json($request));
+
+            return $this->json($this->updateData($plan), 201);
+        }
+        $repository = $this->db->getRepository(UpdatePlan::class);
+        $plans = $repository->findBy(['shop' => $shop, 'status' => ['planned', 'queued', 'ready', 'dispatched', 'running', 'review']], ['id' => 'DESC']);
+        $history = $repository->findBy(['shop' => $shop, 'status' => ['observed', 'cancelled', 'applied', 'reviewed']], ['id' => 'DESC'], 50);
+
+        return $this->json(array_map($this->updateData(...), [...$plans, ...$history]), headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/shops/{id}/updates/{planId}/approve-zip', requirements: ['id' => '\d+', 'planId' => '\d+'], methods: ['POST'])]
+    public function approveZip(int $id, int $planId, Request $request, ModulePilots $pilots): JsonResponse
+    {
+        $actor = $this->authorizeWrite($request);
+        $shop = $this->findShop($id, $actor);
+        $data = Input::json($request);
+        $hash = strtolower(Input::text($data, 'sha256', 64));
+        if (!preg_match('/\A[a-f0-9]{64}\z/', $hash)) {
+            throw new HttpException(400, 'Introduce la suma SHA-256 del paquete autorizado.');
+        }
+
+        return $this->json($this->updateData($pilots->approve($shop, $planId, $actor, $hash)), headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/shops/{id}/updates/{planId}/dispatch', requirements: ['id' => '\d+', 'planId' => '\d+'], methods: ['POST'])]
+    public function dispatchZip(int $id, int $planId, Request $request, ModulePilots $pilots): JsonResponse
+    {
+        $actor = $this->authorizeWrite($request);
+        $pilots->dispatch($this->findShop($id, $actor), $planId, $actor);
+
+        return $this->json(null, 204);
+    }
+
+    #[Route('/shops/{id}/updates/{planId}/review', requirements: ['id' => '\d+', 'planId' => '\d+'], methods: ['POST'])]
+    public function finishReview(int $id, int $planId, Request $request, ModulePilots $pilots): JsonResponse
+    {
+        $actor = $this->authorizeWrite($request);
+        $shop = $this->findShop($id, $actor);
+        if ((Input::json($request)['reviewed'] ?? null) !== true) {
+            throw new HttpException(400, 'Confirma que revisaste el estado de la tienda.');
+        }
+        $pilots->acknowledgeReview($shop, $planId, $actor);
+
+        return $this->json(null, 204);
+    }
+
+    private function updateData(UpdatePlan $plan): array
+    {
+        return [
+            'id' => $plan->id, 'kind' => $plan->kind, 'component' => $plan->component,
+            'currentVersion' => $plan->currentVersion, 'targetVersion' => $plan->targetVersion,
+            'source' => $plan->source, 'status' => $plan->status,
+            'approvalExpiresAt' => $plan->approvalExpiresAt?->format(DATE_ATOM),
+            'packageFilename' => $plan->packageHash === null ? null : $plan->packageHash.'.zip',
+            'createdAt' => $plan->createdAt->format(DATE_ATOM), 'closedAt' => $plan->closedAt?->format(DATE_ATOM),
+        ];
+    }
+
     private function user(): User
     {
         $user = $this->getUser();
@@ -254,6 +329,7 @@ final class ManagementController extends AbstractController
                 'status' => $connection?->status($this->clock->now()) ?? 'unpaired',
                 'lastSeenAt' => $connection?->lastSeenAt?->format(DATE_ATOM),
                 'inventory' => $connection?->report,
+                'moduleZipPilot' => ModulePilots::supports($connection?->report['prestashop'] ?? null),
             ],
         ];
     }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Installation\DatabaseSetup;
 use App\Installation\HostingRequest;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,7 +19,8 @@ if (empty($_SERVER['HTTPS']) || strtolower((string) $_SERVER['HTTPS']) === 'off'
 try {
     require __DIR__.'/hosting-directory.php';
     $directory = HostingDirectory::locate(__DIR__, (string) ($_SERVER['DOCUMENT_ROOT'] ?? ''));
-    $project = $directory->prepareApplication(__DIR__.'/app-package.php', require __DIR__.'/app-build.php');
+    $build = require __DIR__.'/app-build.php';
+    $project = $directory->prepareApplication(__DIR__.'/app-package.php', $build);
     require $project.'/vendor/autoload.php';
     require $project.'/hosting/SetupFiles.php';
     require $project.'/hosting/WebSetup.php';
@@ -39,6 +41,27 @@ try {
     }
 
     $kernel = WebSetup::boot($files->configuration());
+    if (!$files->isSchemaReady($build)) {
+        $lock = $files->lock();
+        if ($lock === null) {
+            (new Response('El panel está aplicando una actualización. Vuelve a intentarlo en unos segundos.', 503, ['Retry-After' => '5', 'Cache-Control' => 'no-store']))->send();
+
+            return;
+        }
+        try {
+            if (!$files->isSchemaReady($build)) {
+                $kernel->getContainer()->get(DatabaseSetup::class)->upgrade();
+                $files->markSchemaReady($build);
+            }
+        } catch (Throwable $error) {
+            error_log('PCM schema upgrade: '.$error::class);
+            (new Response('No se pudo actualizar la base de datos del panel. Revisa los permisos de la cuenta de base de datos y el registro de errores del alojamiento.', 503, ['Cache-Control' => 'no-store']))->send();
+
+            return;
+        } finally {
+            fclose($lock);
+        }
+    }
     ini_set('session.name', 'PCM'.substr(hash('sha256', $request->getBasePath()), 0, 12));
     ini_set('session.cookie_path', $request->getBasePath().'/');
     $response = $kernel->handle($request);

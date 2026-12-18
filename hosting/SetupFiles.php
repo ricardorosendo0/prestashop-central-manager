@@ -46,6 +46,18 @@ final class SetupFiles
         return require $path;
     }
 
+    public function isSchemaReady(string $build): bool
+    {
+        clearstatcache(true, $this->directory.'/schema-'.$build.'.php');
+
+        return is_file($this->directory.'/schema-'.$build.'.php');
+    }
+
+    public function markSchemaReady(string $build): void
+    {
+        $this->write('schema-'.$build.'.php', $build);
+    }
+
     public function pending(): ?array
     {
         $path = $this->directory.'/pending.php';

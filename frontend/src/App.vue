@@ -17,6 +17,33 @@ const editor = ref(null)
 const pairing = ref(null)
 const inventory = ref(null)
 const confirmation = ref(null)
+const freshModuleScan = computed(() => {
+  const scanAt = inventory.value?.connection.inventory.moduleScanAt
+  return scanAt && scanAt >= Date.now() / 1000 - 86400 ? scanAt : null
+})
+const updateShopId = ref(null)
+const updateHistory = ref([])
+const updateDraft = ref({ component: null, source: 'catalog', targetVersion: '' })
+const updateShop = computed(() => dashboard.value?.shops.find(shop => shop.id === updateShopId.value))
+const updateComponents = computed(() => {
+  const report = updateShop.value?.connection.inventory
+  if (!report) return []
+  const components = report.modules.map(module => ({ kind: 'module', ...module }))
+  if (report.theme?.version) components.unshift({ kind: 'theme', ...report.theme })
+  return components
+})
+const updateStatuses = {
+  planned: 'Planificada',
+  queued: 'ZIP autorizado',
+  ready: 'Tienda lista',
+  dispatched: 'Orden enviada',
+  running: 'En ejecución',
+  applied: 'Actualizada',
+  review: 'Requiere revisión',
+  reviewed: 'Revisada',
+  observed: 'Versión de destino observada',
+  cancelled: 'Cancelada',
+}
 
 const statusLabels = {
   online: 'En línea', degraded: 'Degradada', stale: 'Sin señal reciente',
@@ -30,6 +57,16 @@ const activityLabels = {
   'user.deleted': 'Usuario eliminado', 'connection.code_issued': 'Código de emparejamiento emitido',
   'connection.paired': 'Tienda emparejada', 'connection.revoked': 'Conexión revocada',
   'connection.inventory_received': 'Inventario recibido',
+  'update.planned': 'Actualización planificada',
+  'update.observed': 'Versión de destino observada',
+  'update.cancelled': 'Plan de actualización cancelado',
+  'update.zip_approved': 'Paquete ZIP autorizado',
+  'update.ready': 'Tienda lista para actualizar',
+  'update.dispatched': 'Ejecución ordenada desde el panel',
+  'update.started': 'Actualización iniciada',
+  'update.applied': 'Actualización aplicada',
+  'update.review': 'Actualización pendiente de revisión',
+  'update.reviewed': 'Revisión de actualización registrada',
 }
 const tabs = computed(() => ['Resumen', 'Clientes', 'Tiendas', 'Actividad', ...(session.value?.user?.admin ? ['Usuarios'] : [])])
 const counters = computed(() => {
@@ -95,8 +132,110 @@ async function refresh() {
 
 function clearSession() {
   session.value = dashboard.value = editor.value = pairing.value = inventory.value = confirmation.value = null
+  closeUpdates()
   users.value = []
   tab.value = 'Resumen'
+}
+
+function closeUpdates() {
+  updateShopId.value = null
+  updateHistory.value = []
+  updateDraft.value = { component: null, source: 'catalog', targetVersion: '' }
+}
+
+function openUpdates(shop, module = null) {
+  run(async () => {
+    const suggested = freshModuleScan.value && module?.availableVersion
+    const history = await api('/api/shops/' + shop.id + '/updates')
+    closeUpdates()
+    inventory.value = null
+    updateShopId.value = shop.id
+    updateHistory.value = history
+    if (module) {
+      updateDraft.value = {
+        component: updateComponents.value.find(item => item.kind === 'module' && item.name === module.name),
+        source: shop.connection.moduleZipPilot && module.name !== 'pcmconnector' ? 'zip' : 'catalog',
+        targetVersion: suggested || '',
+      }
+    }
+  })
+}
+
+function refreshUpdates() {
+  run(async () => {
+    const id = updateShopId.value
+    await refresh()
+    if (updateShopId.value === id && updateShop.value) updateHistory.value = await api('/api/shops/' + id + '/updates')
+  })
+}
+
+function saveUpdate(event) {
+  const file = event.currentTarget.elements.namedItem('packageZip')?.files?.[0]
+  run(async () => {
+    const { component, source, targetVersion } = updateDraft.value
+    const path = '/api/shops/' + updateShopId.value + '/updates'
+    const sha256 = file ? await moduleZipHash(file) : null
+    const plan = await send(path, 'POST', { kind: component.kind, component: component.name, source, targetVersion })
+    updateDraft.value = { component: null, source: 'catalog', targetVersion: '' }
+    try {
+      if (sha256) await send(path + '/' + plan.id + '/approve-zip', 'POST', { sha256 })
+    } finally {
+      if (session.value?.user) updateHistory.value = await api(path)
+    }
+    notice.value = sha256
+      ? 'ZIP autorizado. Confirma la ejecución en Central Manager dentro de la tienda de pruebas.'
+      : 'Plan registrado.'
+  })
+}
+
+function dispatchUpdate(id) {
+  run(async () => {
+    const path = '/api/shops/' + updateShopId.value + '/updates'
+    await send(path + '/' + id + '/dispatch', 'POST', {})
+    updateHistory.value = await api(path)
+    notice.value = 'Orden enviada a la tienda. Recarga el historial para consultar el resultado.'
+  })
+}
+
+function cancelUpdate(id) {
+  run(async () => {
+    const path = '/api/shops/' + updateShopId.value + '/updates'
+    await send(path + '/' + id, 'DELETE')
+    updateHistory.value = await api(path)
+    notice.value = 'Plan cancelado.'
+  })
+}
+
+async function moduleZipHash(file) {
+  if (!file.size || file.size > 20 * 1024 * 1024 || !file.name.toLowerCase().endsWith('.zip')) {
+    throw new Error('Selecciona un ZIP de hasta 20 MiB.')
+  }
+  const digest = await window.crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function approveModuleZip(id, event) {
+  const input = event.currentTarget
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  run(async () => {
+    const sha256 = await moduleZipHash(file)
+    const path = '/api/shops/' + updateShopId.value + '/updates'
+    await send(path + '/' + id + '/approve-zip', 'POST', { sha256 })
+    updateHistory.value = await api(path)
+    notice.value = 'ZIP autorizado. Confirma la ejecución en Central Manager dentro de la tienda de pruebas.'
+  })
+}
+
+function reviewUpdate(id) {
+  if (!window.confirm('Confirma que el proceso terminó en la tienda y que revisaste el módulo y su recuperación.')) return
+  run(async () => {
+    const path = '/api/shops/' + updateShopId.value + '/updates'
+    await send(path + '/' + id + '/review', 'POST', { reviewed: true })
+    updateHistory.value = await api(path)
+    notice.value = 'Revisión registrada.'
+  })
 }
 
 function signIn() {
@@ -208,7 +347,7 @@ onMounted(() => run(refresh))
         <button v-for="item in tabs" :key="item" :aria-current="tab === item ? 'page' : undefined"
           class="border-b-2 px-3 py-4 text-sm font-semibold"
           :class="tab === item ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-600 hover:text-teal-800'"
-          @click="tab = item; editor = pairing = inventory = confirmation = null">{{ item }}</button>
+          @click="tab = item; editor = pairing = inventory = confirmation = null; closeUpdates()">{{ item }}</button>
       </div>
     </nav>
     <main v-if="dashboard" class="mx-auto grid max-w-7xl gap-5 px-5 py-8 sm:px-8">
@@ -300,8 +439,9 @@ onMounted(() => run(refresh))
                 <p v-if="shop.connection.lastSeenAt" class="mt-1 text-xs text-slate-500">{{ date(shop.connection.lastSeenAt) }}</p>
               </td>
               <td><div class="flex flex-wrap justify-end gap-x-3 gap-y-1">
-                <button v-if="shop.connection.inventory" class="link" @click="inventory = shop">Inventario</button>
+                <button v-if="shop.connection.inventory" class="link" @click="inventory = shop; closeUpdates()">Inventario</button>
                 <template v-if="session.user.admin">
+                  <button class="link" :disabled="busy" @click="openUpdates(shop)">Actualizaciones</button>
                   <button class="link" @click="openEditor('shops', shop)">Editar</button>
                   <button v-if="['unpaired', 'revoked', 'pending'].includes(shop.connection.status)" class="link" :disabled="busy" @click="issueCode(shop)">Emitir código</button>
                   <button v-if="!['unpaired', 'revoked'].includes(shop.connection.status)" class="danger" @click="remove('/api/shops/' + shop.id + '/connection', '¿Revocar la conexión de ' + shop.name + '?')">Revocar</button>
@@ -313,14 +453,82 @@ onMounted(() => run(refresh))
         </table>
       </section>
 
+      <section v-if="tab === 'Tiendas' && updateShop" class="panel">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-bold">Actualizaciones de {{ updateShop.name }}</h2>
+          <div class="flex gap-2">
+            <button class="secondary" :disabled="busy" @click="refreshUpdates">Recargar</button>
+            <button class="secondary" :disabled="busy" @click="closeUpdates">Cerrar</button>
+          </div>
+        </div>
+        <p class="mt-2 text-sm text-slate-600">Autoriza el ZIP y prepara el mismo archivo en la tienda de pruebas. Cuando aparezca «Tienda lista», pulsa «Ejecutar» aquí.</p>
+        <form v-if="updateShop.connection.status === 'online' && updateComponents.length" class="mt-4 grid gap-3 sm:grid-cols-3" @submit.prevent="saveUpdate">
+          <label class="label">Componente
+            <select v-model="updateDraft.component" class="field" required>
+              <option :value="null" disabled>Seleccionar</option>
+              <option v-for="item in updateComponents" :key="item.kind + item.name" :value="item">{{ item.kind === 'theme' ? 'Tema' : 'Módulo' }} · {{ item.name }} ({{ item.version }})</option>
+            </select>
+          </label>
+          <label class="label">Fuente prevista
+            <select v-model="updateDraft.source" class="field">
+              <option value="catalog">Catálogo oficial</option><option value="zip">ZIP autorizado</option>
+            </select>
+          </label>
+          <label class="label">Versión de destino
+            <input v-model.trim="updateDraft.targetVersion" class="field" required maxlength="64">
+          </label>
+          <label v-if="updateDraft.source === 'zip' && updateDraft.component?.kind === 'module' && updateDraft.component.name !== 'pcmconnector' && updateShop.connection.moduleZipPilot" class="label sm:col-span-3">
+            Paquete ZIP (opcional)
+            <input type="file" name="packageZip" class="field" accept=".zip" :disabled="busy">
+          </label>
+          <div class="sm:col-span-3"><button type="submit" class="primary" :disabled="busy || !updateDraft.component">Guardar plan</button></div>
+        </form>
+        <p v-else class="mt-4 text-sm text-slate-600">Para registrar un plan, la tienda debe estar en línea y haber enviado su inventario.</p>
+        <ul v-if="updateHistory.length" class="mt-5 divide-y divide-slate-100">
+          <li v-for="entry in updateHistory" :key="entry.id" class="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+            <div>
+              <p class="font-semibold">{{ entry.component }} · {{ entry.currentVersion }} → {{ entry.targetVersion }}</p>
+              <p v-if="entry.packageFilename && ['queued', 'ready', 'dispatched'].includes(entry.status)" class="break-all text-slate-600">ZIP para la tarea programada <code>{{ entry.packageFilename }}</code></p>
+              <p class="text-slate-600">{{ updateStatuses[entry.status] }} · {{ entry.source === 'zip' ? 'ZIP autorizado' : 'Catálogo oficial' }} · {{ date(entry.closedAt ?? entry.createdAt) }}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <template v-if="['queued', 'ready', 'dispatched'].includes(entry.status)">
+                <p class="text-slate-600">Plan {{ entry.id }} · autorización hasta {{ date(entry.approvalExpiresAt) }}</p>
+              </template>
+              <label v-if="['planned', 'queued'].includes(entry.status) && entry.kind === 'module' && entry.source === 'zip' && entry.component !== 'pcmconnector' && updateShop.connection.moduleZipPilot" class="label">
+                Autorizar ZIP
+                <input type="file" class="field" accept=".zip" :disabled="busy" @change="approveModuleZip(entry.id, $event)">
+              </label>
+              <button v-if="entry.status === 'ready'" class="primary" :disabled="busy" @click="dispatchUpdate(entry.id)">Ejecutar</button>
+              <button v-if="['planned', 'queued', 'ready', 'dispatched'].includes(entry.status)" class="link danger" :disabled="busy" @click="cancelUpdate(entry.id)">Cancelar plan</button>
+              <button v-if="entry.status === 'review' || (entry.status === 'running' && Date.parse(entry.approvalExpiresAt) + 900000 <= Date.now())"
+                class="link" :disabled="busy" @click="reviewUpdate(entry.id)">Cerrar revisión</button>
+            </div>
+          </li>
+        </ul>
+        <p v-else class="mt-5 text-sm text-slate-600">Aún no hay planes para esta tienda.</p>
+      </section>
+
       <section v-if="tab === 'Tiendas' && inventory" class="panel">
         <div class="flex items-center justify-between gap-3"><h2 class="font-bold">Inventario de {{ inventory.name }}</h2><button class="secondary" @click="inventory = null">Cerrar</button></div>
         <p class="mt-2 text-sm text-slate-600">PrestaShop {{ inventory.connection.inventory.prestashop }} · PHP {{ inventory.connection.inventory.php }}</p>
+        <dl v-if="inventory.connection.inventory.theme" class="mt-4 flex flex-wrap gap-x-3 text-sm">
+          <dt class="font-semibold">Tema activo</dt>
+          <dd>{{ inventory.connection.inventory.theme.name }} · {{ inventory.connection.inventory.theme.version ?? 'Versión sin informar' }}</dd>
+        </dl>
+        <p v-if="freshModuleScan" class="mt-3 text-sm text-slate-600">
+          Consulta del gestor de módulos · {{ date(new Date(freshModuleScan * 1000)) }}
+        </p>
+        <p v-else class="mt-3 text-sm text-slate-600">Para ver versiones sugeridas, usa la consulta de actualizaciones en el conector de la tienda.</p>
         <table class="mt-4 w-full text-left text-sm">
-          <thead class="border-b border-slate-200 text-slate-600"><tr><th scope="col" class="pb-3">Módulo</th><th scope="col" class="pb-3">Versión</th><th scope="col" class="pb-3">Estado</th></tr></thead>
+          <thead class="border-b border-slate-200 text-slate-600"><tr><th scope="col" class="pb-3">Módulo</th><th scope="col" class="pb-3">Versión</th><th scope="col" class="pb-3">Versión sugerida</th><th scope="col" class="pb-3">Estado</th><th v-if="session.user.admin && inventory.connection.status === 'online'" scope="col" class="pb-3">Acciones</th></tr></thead>
           <tbody class="divide-y divide-slate-100">
             <tr v-for="module in inventory.connection.inventory.modules" :key="module.name">
-              <th scope="row" class="py-2 font-medium">{{ module.name }}</th><td>{{ module.version }}</td><td>{{ module.enabled ? 'Activo' : 'Inactivo' }}</td>
+              <th scope="row" class="py-2 font-medium">{{ module.name }}</th><td>{{ module.version }}</td><td>{{ (freshModuleScan && module.availableVersion) || "—" }}</td><td>{{ module.enabled ? 'Activo' : 'Inactivo' }}</td>
+              <td v-if="session.user.admin && inventory.connection.status === 'online'">
+                <button class="link" :disabled="busy" :aria-label="'Preparar actualización de ' + module.name"
+                  @click="openUpdates(inventory, module)">Preparar actualización</button>
+              </td>
             </tr>
           </tbody>
         </table>
