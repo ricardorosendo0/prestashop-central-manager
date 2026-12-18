@@ -113,11 +113,16 @@ final class PlatformTest extends WebTestCase
         $view = $this->request($browser, 'GET', '/api/dashboard', 200);
         self::assertSame('online', $view['shops'][0]['connection']['status']);
         self::assertSame('catalog', $view['shops'][0]['connection']['inventory']['modules'][0]['name']);
+        self::assertArrayNotHasKey('theme', $view['shops'][0]['connection']['inventory']);
         self::assertSame(1, count(array_keys(array_column($view['activity'], 'action'), 'connection.inventory_received', true)));
         $this->request($browser, 'POST', $path.'/pair', 401, ['code' => $new['code']], token: $token);
         $report['sequence'] = 8;
+        $this->request($browser, 'POST', $path.'/poll', 400, $report + ['theme' => 'classic'], token: $token);
+        $report['theme'] = ['name' => 'classic', 'version' => '3.1.0'];
         $this->request($browser, 'POST', $path.'/poll', 200, $report, token: $token);
-        self::assertSame('degraded', $this->request($browser, 'GET', '/api/dashboard', 200)['shops'][0]['connection']['status']);
+        $connection = $this->request($browser, 'GET', '/api/dashboard', 200)['shops'][0]['connection'];
+        self::assertSame('degraded', $connection['status']);
+        self::assertSame($report['theme'], $connection['inventory']['theme']);
 
         $this->request($browser, 'DELETE', '/api/shops/'.$shop.'/connection', 204, csrf: $csrf);
         $this->request($browser, 'DELETE', '/api/shops/'.$shop.'/connection', 204, csrf: $csrf);

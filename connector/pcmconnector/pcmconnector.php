@@ -25,7 +25,7 @@ class Pcmconnector extends Module
     {
         $this->name = 'pcmconnector';
         $this->tab = 'administration';
-        $this->version = '0.1.2';
+        $this->version = '0.2.0';
         $this->author = 'PrestaShop Central Manager';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => '9.99.99'];
@@ -189,7 +189,9 @@ class Pcmconnector extends Module
         }
         $endpoint = Transport::endpoint($settings['endpoint']);
         $scope = $endpoint.'/api/connector/'.$settings['id'];
-        $modules = InventoryAdapter::forVersion(_PS_VERSION_)->read();
+        $inventory = InventoryAdapter::forVersion(_PS_VERSION_);
+        $modules = $inventory->read();
+        $theme = $inventory->activeTheme();
         $settings['sequence']++;
         $this->save($settings);
         $token = (new Credentials(_COOKIE_KEY_))->open($settings['credential'], $scope);
@@ -199,6 +201,7 @@ class Pcmconnector extends Module
             'php' => PHP_VERSION,
             'health' => (bool) Configuration::get('PS_SHOP_ENABLE') ? 'healthy' : 'degraded',
             'modules' => $modules,
+            'theme' => $theme,
         ], 'accepted');
     }
 

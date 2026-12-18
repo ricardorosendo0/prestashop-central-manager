@@ -64,12 +64,23 @@ final class ConnectorController
             $inventory[$name] = ['name' => $name, 'version' => Input::text($module, 'version', 64), 'enabled' => $module['enabled']];
         }
         ksort($inventory, SORT_STRING);
-        $this->connections->report($id, $token, $sequence, [
+        $theme = $data['theme'] ?? null;
+        if ($theme !== null && !is_array($theme)) {
+            throw new BadRequestHttpException('El formato del tema activo es inválido.');
+        }
+        $report = [
             'prestashop' => Input::text($data, 'prestashop', 32),
             'php' => Input::text($data, 'php', 32),
             'health' => $health,
             'modules' => array_values($inventory),
-        ]);
+        ];
+        if ($theme !== null) {
+            $report['theme'] = [
+                'name' => Input::text($theme, 'name', 96),
+                'version' => isset($theme['version']) ? Input::text($theme, 'version', 64) : null,
+            ];
+        }
+        $this->connections->report($id, $token, $sequence, $report);
 
         return new JsonResponse(['accepted' => true, 'jobs' => []], headers: ['Cache-Control' => 'no-store']);
     }

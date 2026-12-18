@@ -26,6 +26,25 @@ abstract class InventoryAdapter
         return $inventory;
     }
 
+    public function activeTheme()
+    {
+        $theme = \Context::getContext()->shop->theme ?? null;
+        if (!$theme) {
+            return null;
+        }
+
+        $name = $theme->getName();
+        $version = $theme->get('version');
+        if (!is_string($name) || $name === '' || strlen($name) > 96) {
+            return null;
+        }
+
+        return [
+            'name' => $name,
+            'version' => is_string($version) && $version !== '' && strlen($version) <= 64 ? $version : null,
+        ];
+    }
+
     public static function forVersion($version)
     {
         if (preg_match('/^1\.7\./', $version)) {

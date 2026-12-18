@@ -316,6 +316,10 @@ onMounted(() => run(refresh))
       <section v-if="tab === 'Tiendas' && inventory" class="panel">
         <div class="flex items-center justify-between gap-3"><h2 class="font-bold">Inventario de {{ inventory.name }}</h2><button class="secondary" @click="inventory = null">Cerrar</button></div>
         <p class="mt-2 text-sm text-slate-600">PrestaShop {{ inventory.connection.inventory.prestashop }} · PHP {{ inventory.connection.inventory.php }}</p>
+        <dl v-if="inventory.connection.inventory.theme" class="mt-4 flex flex-wrap gap-x-3 text-sm">
+          <dt class="font-semibold">Tema activo</dt>
+          <dd>{{ inventory.connection.inventory.theme.name }} · {{ inventory.connection.inventory.theme.version ?? 'Versión sin informar' }}</dd>
+        </dl>
         <table class="mt-4 w-full text-left text-sm">
           <thead class="border-b border-slate-200 text-slate-600"><tr><th scope="col" class="pb-3">Módulo</th><th scope="col" class="pb-3">Versión</th><th scope="col" class="pb-3">Estado</th></tr></thead>
           <tbody class="divide-y divide-slate-100">
