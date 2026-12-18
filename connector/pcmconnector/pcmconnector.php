@@ -27,7 +27,7 @@ class Pcmconnector extends Module
     {
         $this->name = 'pcmconnector';
         $this->tab = 'administration';
-        $this->version = '0.2.7';
+        $this->version = '0.2.8';
         $this->author = 'PrestaShop Central Manager';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => '9.99.99'];
@@ -303,11 +303,12 @@ class Pcmconnector extends Module
 
     public function runModuleWorker(int $id, string $path): string
     {
-        if (PHP_SAPI !== 'cli' || _PS_VERSION_ !== '9.2.2'
+        if (PHP_SAPI !== 'cli' || !in_array(_PS_VERSION_, ['1.7.8.11', '8.2.6', '9.2.2'], true)
+            || DIRECTORY_SEPARATOR !== '/'
             || (string) Configuration::get('PS_SHOP_ENABLE') !== '0'
             || !class_exists('ZipArchive') || !function_exists('simplexml_load_string')
         ) {
-            throw new RuntimeException('The worker requires a PrestaShop 9.2.2 test shop in maintenance mode.');
+            throw new RuntimeException('The worker requires a supported PrestaShop test shop in maintenance mode.');
         }
         $result = '';
         $this->withLock(function () use ($id, $path, &$result) {

@@ -22,23 +22,31 @@ if ($resolved === false || $shopRoot === false || strpos($resolved, $shopRoot.DI
 }
 
 try {
-    require_once $shopRoot.'/autoload.php';
-    (new Symfony\Component\Dotenv\Dotenv())->usePutenv(false)->loadEnv($shopRoot.'/.env');
-    require_once $shopRoot.'/config/config.inc.php';
-    if (_PS_VERSION_ !== '9.2.2') {
-        throw new RuntimeException('The module worker is available for PrestaShop 9.2.2.');
+    // Mirror the bootstrap of the corresponding native PrestaShop console.
+    if (is_file($shopRoot.'/app/AdminKernel.php')) {
+        require_once $shopRoot.'/autoload.php';
+        (new Symfony\Component\Dotenv\Dotenv())->usePutenv(false)->loadEnv($shopRoot.'/.env');
     }
-    // Boot the native Admin CLI container, which registers the ZIP source handler.
-    $kernel = new AdminKernel('prod', false);
+    require_once $shopRoot.'/config/config.inc.php';
+    if (!in_array(_PS_VERSION_, ['1.7.8.11', '8.2.6', '9.2.2'], true)) {
+        throw new RuntimeException('The module worker is available for PrestaShop 1.7.8.11, 8.2.6 and 9.2.2.');
+    }
+    if (_PS_VERSION_ === '9.2.2') {
+        $kernel = new AdminKernel('prod', false);
+    } else {
+        $kernel = new AppKernel('prod', false);
+    }
     $kernel->boot();
     $context = Context::getContext();
     if (!$context->employee) {
-        // PrestaShop's native module command uses an anonymous employee for hooks.
+        // The module hooks require an employee object. The CLI worker has no employee account.
         $context->employee = new Employee();
     }
-    $contextPreparer = $kernel->getContainer()->get(PrestaShop\PrestaShop\Core\Context\ContextBuilderPreparer::class);
-    $contextPreparer->prepareFromLegacyContext($context);
-    $contextPreparer->prepareLanguageId((int) Configuration::get('PS_LANG_DEFAULT'));
+    if (_PS_VERSION_ === '9.2.2') {
+        $contextPreparer = $kernel->getContainer()->get(PrestaShop\PrestaShop\Core\Context\ContextBuilderPreparer::class);
+        $contextPreparer->prepareFromLegacyContext($context);
+        $contextPreparer->prepareLanguageId((int) Configuration::get('PS_LANG_DEFAULT'));
+    }
     $connector = Module::getInstanceByName('pcmconnector');
     if (!$connector || !Module::isEnabled('pcmconnector')) {
         throw new RuntimeException('Install and enable the connector first.');
@@ -51,7 +59,9 @@ try {
     try {
         $limit = 20 * 1024 * 1024;
         $copied = stream_copy_to_stream($source, $snapshot, $limit + 1);
-        if ($copied === false || $copied === 0 || $copied > $limit || !feof($source) || !fflush($snapshot)) {
+        if ($copied === false || $copied === 0 || $copied > $limit
+            || fgetc($source) !== false || !feof($source) || !fflush($snapshot)
+        ) {
             throw new RuntimeException('The package snapshot is incomplete or exceeds 20 MiB.');
         }
         $snapshotPath = stream_get_meta_data($snapshot)['uri'];

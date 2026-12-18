@@ -29,9 +29,9 @@ El gestor puede combinar datos de Addons, disco y otros módulos. Una sugerencia
 
 El inicio se controla desde el panel en este modo. El navegador de la tienda mantiene el archivo seleccionado y la sesión del operador. Si se cierra la pestaña o vence la espera, cancela el plan y prepara uno nuevo. El botón **Apply module update** del conector conserva el flujo de confirmación local del piloto.
 
-### Ejecución sin pestaña abierta en PrestaShop 9.2.2
+### Ejecución sin pestaña abierta
 
-El conector 0.2.7 incluye un proceso de consola para tiendas de pruebas. Se ejecuta con la cuenta del sistema que administra los archivos de PrestaShop. Requiere una tienda emparejada en mantenimiento, una copia actual y el ZIP autorizado guardado en un directorio privado fuera de la tienda. El panel sigue usando el mismo flujo web de aprobación.
+El conector 0.2.8 incluye un proceso de consola para tiendas de pruebas en PrestaShop 1.7.8.11, 8.2.6 y 9.2.2. Se ejecuta con la cuenta del sistema que administra los archivos de PrestaShop. Requiere una tienda emparejada en mantenimiento, una copia actual y el ZIP autorizado guardado en un directorio privado fuera de la tienda. El panel sigue usando el mismo flujo web de aprobación.
 
 Configura una tarea programada **en el alojamiento de la tienda** para ejecutar el proceso con el ID del plan y la ruta absoluta del archivo. En alojamientos con cPanel se puede hacer desde **Tareas cron**.
 
@@ -42,6 +42,8 @@ Configura una tarea programada **en el alojamiento de la tienda** para ejecutar 
 La primera ejecución verifica el ZIP y deja el plan en **Tienda lista**. Pulsa **Ejecutar** en el panel. La siguiente ejecución de la tarea realiza el cambio y envía el resultado. Puedes retirar la tarea al cerrar el plan. Los sondeos posteriores con la versión de destino instalada solo vuelven a enviar el inventario. Una ejecución interrumpida conserva el estado de revisión del piloto y requiere comprobar el resultado antes de rearmarla.
 
 En el laboratorio, con PrestaShop 9.2.2 y PHP 8.5.13, se cerró el back office tras emparejar. El proceso rechazó un ZIP distinto, no ejecutó el paquete aprobado hasta recibir la orden del panel y verificó la migración de 1.0.0 a 1.1.0. Un nuevo ciclo reportó la versión sin volver a instalar el módulo. PHPUnit pasó 22 pruebas y 450 aserciones.
+
+El mismo flujo se verificó con el conector 0.2.8 en 1.7.8.11 con PHP 7.4.33 y en 8.2.6 con PHP 8.1.34. En las dos tiendas se cerró el back office, se rechazó un ZIP distinto, se esperó la orden del panel y se verificó la migración de 1.0.0 a 1.1.0. Un reintento reportó el estado sin instalar otra vez.
 
 El piloto acepta ZIP de hasta 20 MiB con una sola carpeta de módulo y un `config.xml` que declara su versión. Excluye el propio conector y las instalaciones multitienda. Si transcurren más de 15 minutos desde el inventario, envía uno nuevo antes de ejecutar. Revocar la conexión cancela las autorizaciones ZIP que aún esperan ejecución.
 
