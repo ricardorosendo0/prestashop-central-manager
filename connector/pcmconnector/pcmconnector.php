@@ -27,7 +27,7 @@ class Pcmconnector extends Module
     {
         $this->name = 'pcmconnector';
         $this->tab = 'administration';
-        $this->version = '0.2.3';
+        $this->version = '0.2.4';
         $this->author = 'PrestaShop Central Manager';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => '9.99.99'];
@@ -226,8 +226,8 @@ class Pcmconnector extends Module
 
     private function pilotAvailable(): bool
     {
-        return in_array(_PS_VERSION_, ['1.7.8.11', '9.2.1', '9.2.2'], true) && class_exists('ZipArchive') && function_exists('simplexml_load_string')
-            && (_PS_VERSION_ !== '1.7.8.11' || DIRECTORY_SEPARATOR === '/')
+        return in_array(_PS_VERSION_, ['1.7.8.11', '8.2.6', '9.2.1', '9.2.2'], true) && class_exists('ZipArchive') && function_exists('simplexml_load_string')
+            && (!in_array(_PS_VERSION_, ['1.7.8.11', '8.2.6'], true) || DIRECTORY_SEPARATOR === '/')
             && (string) Configuration::get('PS_SHOP_ENABLE') === '0'
             && $this->context->employee && $this->context->employee->isSuperAdmin();
     }

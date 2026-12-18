@@ -20,7 +20,7 @@ final class ModulePilots
 
     public static function supports(?string $version): bool
     {
-        return in_array($version, ['1.7.8.11', '9.2.1', '9.2.2'], true);
+        return in_array($version, ['1.7.8.11', '8.2.6', '9.2.1', '9.2.2'], true);
     }
 
     public function approve(Shop $shop, int $id, User $actor, string $hash): UpdatePlan

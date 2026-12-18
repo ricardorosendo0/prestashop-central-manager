@@ -41,7 +41,7 @@ final class ModulePilot
                 if ($system === \ZipArchive::OPSYS_UNIX && !in_array($type, [0, 0040000, 0100000], true)) {
                     throw new \RuntimeException('The archive contains an unsupported file type.');
                 }
-                if (_PS_VERSION_ === '1.7.8.11') {
+                if (in_array(_PS_VERSION_, ['1.7.8.11', '8.2.6'], true)) {
                     self::checkLegacyDestination($entry['name']);
                 }
                 $entries[strtolower(rtrim($entry['name'], '/'))] = true;
@@ -83,7 +83,7 @@ final class ModulePilot
 
     private static function checkLegacyDestination(string $entry): void
     {
-        // The legacy ZIP manager mirrors files into the installed module directory.
+        // The older ZIP handlers write into the installed module directory.
         $destination = rtrim(_PS_MODULE_DIR_, '/');
         foreach (explode('/', rtrim($entry, '/')) as $part) {
             $destination .= '/'.$part;

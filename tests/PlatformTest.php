@@ -199,6 +199,7 @@ final class PlatformTest extends WebTestCase
     }
 
     #[TestWith(['1.7.8.11'])]
+    #[TestWith(['8.2.6'])]
     #[TestWith(['9.2.1'])]
     #[TestWith(['9.2.2'])]
     public function testZipPilotBindsApprovalAndResultToTheShopAndOneAttempt(string $version): void
