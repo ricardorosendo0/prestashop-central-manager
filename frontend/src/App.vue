@@ -1,6 +1,10 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 
+const appBase = document.querySelector('meta[name=pcm-base]')?.content ?? ''
+const queryRouting = document.querySelector('meta[name=pcm-routing]')?.content === 'query'
+const apiUrl = path => queryRouting ? appBase + '/index.php?route=' + encodeURIComponent(path) : appBase + path
+const connectorEndpoint = window.location.origin + appBase + (queryRouting ? '/index.php' : '')
 const session = ref(null)
 const dashboard = ref(null)
 const users = ref([])
@@ -39,12 +43,17 @@ const counters = computed(() => {
 })
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     ...options,
     headers: { Accept: 'application/json', ...(options.headers ?? {}) },
   })
   if (!response.ok) {
     const data = await response.json().catch(() => null)
+    if (response.status === 401 && path !== '/api/login' && session.value?.user) {
+      clearSession()
+      const guest = await api('/api/session').catch(() => null)
+      if (guest && !guest.user) session.value = guest
+    }
     throw new Error(data?.error ?? (response.status === 403 ? 'Acceso denegado.' : 'No se pudo completar la solicitud.'))
   }
   if (response.status === 204) return null
@@ -84,6 +93,12 @@ async function refresh() {
   }
 }
 
+function clearSession() {
+  session.value = dashboard.value = editor.value = pairing.value = inventory.value = confirmation.value = null
+  users.value = []
+  tab.value = 'Resumen'
+}
+
 function signIn() {
   run(async () => {
     await api('/api/login', {
@@ -97,13 +112,12 @@ function signIn() {
 
 function signOut() {
   run(async () => {
-    const response = await fetch('/api/logout', {
+    const response = await fetch(apiUrl('/api/logout'), {
       method: 'POST',
       body: new URLSearchParams({ _csrf_token: session.value.logoutCsrf }),
     })
     if (!response.ok) throw new Error('No se pudo cerrar la sesión.')
-    editor.value = pairing.value = inventory.value = confirmation.value = null
-    tab.value = 'Resumen'
+    clearSession()
     await refresh()
   })
 }
@@ -241,6 +255,7 @@ onMounted(() => run(refresh))
         </div>
         <p class="mt-2 text-sm text-slate-600">Introduce estos valores en la configuración del conector. Caduca {{ date(pairing.expiresAt) }}.</p>
         <dl class="mt-3 grid gap-2 text-sm">
+          <div><dt class="font-semibold">URL del panel</dt><dd class="font-mono break-all">{{ connectorEndpoint }}</dd></div>
           <div><dt class="font-semibold">ID de conexión</dt><dd class="font-mono break-all">{{ pairing.id }}</dd></div>
           <div><dt class="font-semibold">Código de emparejamiento</dt><dd class="font-mono break-all">{{ pairing.code }}</dd></div>
         </dl>

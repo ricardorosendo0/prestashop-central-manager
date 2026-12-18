@@ -10,14 +10,23 @@ final class Input
 {
     public static function json(Request $request, int $limit = 8192): array
     {
-        if (strlen($request->getContent()) > $limit) {
+        $body = stream_get_contents($request->getContent(true), $limit + 1);
+        if ($body === false) {
+            throw new BadRequestHttpException('No se pudo leer la solicitud.');
+        }
+        if (strlen($body) > $limit) {
             throw new HttpException(413, 'La solicitud supera el tamaño permitido.');
         }
         try {
-            return $request->toArray();
-        } catch (\JsonException|\Symfony\Component\HttpFoundation\Exception\JsonException) {
+            $data = json_decode($body, true, flags: JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
+        } catch (\JsonException) {
             throw new BadRequestHttpException('Se esperaba un objeto JSON.');
         }
+        if (!is_array($data)) {
+            throw new BadRequestHttpException('Se esperaba un objeto JSON.');
+        }
+
+        return $data;
     }
 
     public static function text(array $data, string $key, int $max): string

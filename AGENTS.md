@@ -18,6 +18,8 @@ Build a reproducible local Symfony application with authentication, tenant-scope
 ## Security and constraints
 No real module upgrades in phase 1. Never change production shops without explicit authorization. Never commit credentials. Authenticate and authorize every API request, isolate tenant data, audit sensitive actions, and never execute arbitrary commands from remote requests. Use short-lived or revocable credentials and avoid storing raw secrets. Implement safe retry/idempotency and timeouts for connector requests.
 
+For browser-based panel installation, require HTTPS and an authenticated directory user supplied by the web server before allowing creation of the first administrator. Use cPanel Directory Privacy or the equivalent hosting control. The installer closes after activation.
+
 ## Workflow
 Implement in small reviewed increments with tests and documentation. Record actual test outcomes, blockers and unresolved compatibility issues. Do not claim a real shop integration is verified until it has been tested. Prefer a feature branch and pull request for implementation.
 

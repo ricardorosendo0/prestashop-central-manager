@@ -11,7 +11,7 @@ Panel central para administrar inicialmente **81 tiendas PrestaShop** de varios 
 - Persistencia: MariaDB/MySQL.
 - Conector: módulo PHP ligero instalable en cada tienda, compatible por adaptadores y pruebas separadas con **PrestaShop 1.7, 8 y 9**.
 - Comunicación: **HTTPS**, preferiblemente polling saliente del conector para recoger trabajos; no depender de SSH, Plesk ni cPanel.
-- Repositorio privado: `ricardorosendo0/prestashop-central-manager`.
+- Repositorio: `ricardorosendo0/prestashop-central-manager`.
 - Desarrollo: **Codex Cloud de OpenAI**; trabajar en rama de funcionalidad, pruebas y Pull Request para revisión antes de fusionar a `main`.
 
 ## Entorno de Codex Cloud (reportado por el usuario, pendiente de verificar en repositorio)
@@ -25,6 +25,16 @@ El usuario leyó un informe de preparación con PHP 8.4, Composer 2.8, Node.js 2
 5. Frontend Vue 3 + Tailwind.
 6. Conector PrestaShop instalable con emparejamiento seguro, credenciales revocables, heartbeat/estado, versiones de PrestaShop/PHP e inventario de módulos instalados.
 7. Pruebas unitarias/integración, documentación de instalación, reporte de resultados y limitaciones.
+
+## Instalación del panel central en el alojamiento
+
+El panel debe distribuirse como un paquete listo para subir a un directorio del alojamiento, con las dependencias PHP y el frontend compilado incluidos. La instalación debe poder completarse desde el navegador, sin SSH, terminal, Composer ni npm en el servidor.
+
+1. Subir y extraer el paquete en el directorio elegido, proteger temporalmente esa carpeta con la autenticación del alojamiento y abrir su URL HTTPS. El panel debe funcionar también bajo una ruta como `/central-manager/`.
+2. Introducir los datos de conexión a una base MariaDB o MySQL ya creada. El asistente debe comprobar la conexión y aplicar las migraciones.
+3. Crear la primera cuenta administradora desde el asistente e iniciar sesión en el panel. Tras completarse la instalación, el asistente debe quedar cerrado y la configuración privada debe quedar fuera del acceso web.
+
+La prueba de aceptación es completar ese flujo con el paquete publicado y una base vacía. El paquete incluye el instalador web, las dependencias PHP y el frontend compilado. Composer, Node.js y npm se usan al preparar la distribución. El alojamiento necesita PHP con PDO MySQL, HTTPS y un directorio escribible fuera de la raíz pública. El paquete admite rutas por el propio `index.php`, con independencia de las reglas de reescritura del servidor. [Guía de instalación](PANEL_INSTALLATION.md)
 
 ## Restricciones de seguridad
 - No conectar ni modificar tiendas de producción sin autorización explícita.

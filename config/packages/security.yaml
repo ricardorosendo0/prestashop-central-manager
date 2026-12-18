@@ -19,6 +19,7 @@ security:
                 interval: '15 minutes'
             logout:
                 path: app_logout
+                target: app_home
                 enable_csrf: true
                 csrf_parameter: _csrf_token
     access_control:

@@ -26,6 +26,8 @@ final class PlatformTest extends WebTestCase
         $this->request($browser, 'POST', '/api/clients', 400, ['name' => '  '], $csrf);
         $browser->request('POST', '/api/clients', server: ['HTTP_X_CSRF_TOKEN' => $csrf], content: '{');
         self::assertResponseStatusCodeSame(400);
+        $browser->request('POST', '/api/clients', server: ['HTTP_X_CSRF_TOKEN' => $csrf], content: str_repeat(' ', 8193));
+        self::assertResponseStatusCodeSame(413);
 
         $first = $this->request($browser, 'POST', '/api/clients', 201, ['name' => 'First client'], $csrf)['id'];
         $second = $this->request($browser, 'POST', '/api/clients', 201, ['name' => 'Second client'], $csrf)['id'];

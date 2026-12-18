@@ -16,6 +16,16 @@ final class Transport
         return rtrim($url, '/');
     }
 
+    public static function connectorUrl($endpoint, $id, $action)
+    {
+        $path = '/api/connector/'.$id.'/'.$action;
+        if (substr($endpoint, -10) === '/index.php') {
+            return $endpoint.'?route='.rawurlencode($path);
+        }
+
+        return $endpoint.$path;
+    }
+
     public function post($url, $token, array $payload, $expected)
     {
         $body = json_encode($payload);

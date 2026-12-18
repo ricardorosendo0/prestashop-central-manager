@@ -3,5 +3,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 mkdir -p dist
-rm -f dist/pcmconnector.zip
-(cd connector && zip -qr ../dist/pcmconnector.zip pcmconnector)
+stage="$(mktemp -d "$PWD/dist/connector-build.XXXXXXXX")"
+trap 'rm -rf -- "$stage"' EXIT
+cp -R connector/pcmconnector "$stage/"
+(
+  cd "$stage"
+  find pcmconnector -type d -exec chmod 0755 {} +
+  find pcmconnector -type f -exec chmod 0644 {} +
+  zip -qr pcmconnector.zip pcmconnector
+)
+unzip -tq "$stage/pcmconnector.zip"
+mv -f "$stage/pcmconnector.zip" dist/pcmconnector.zip
