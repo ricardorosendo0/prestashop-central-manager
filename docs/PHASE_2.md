@@ -29,6 +29,20 @@ El gestor puede combinar datos de Addons, disco y otros módulos. Una sugerencia
 
 El inicio se controla desde el panel en este modo. El navegador de la tienda mantiene el archivo seleccionado y la sesión del operador. Si se cierra la pestaña o vence la espera, cancela el plan y prepara uno nuevo. El botón **Apply module update** del conector conserva el flujo de confirmación local del piloto.
 
+### Ejecución sin pestaña abierta en PrestaShop 9.2.2
+
+El conector 0.2.7 incluye un proceso de consola para tiendas de pruebas. Se ejecuta con la cuenta del sistema que administra los archivos de PrestaShop. Requiere una tienda emparejada en mantenimiento, una copia actual y el ZIP autorizado guardado en un directorio privado fuera de la tienda. El panel sigue usando el mismo flujo web de aprobación.
+
+Configura una tarea programada **en el alojamiento de la tienda** para ejecutar el proceso con el ID del plan y la ruta absoluta del archivo. En alojamientos con cPanel se puede hacer desde **Tareas cron**.
+
+```sh
+/usr/bin/php /ruta/tienda/modules/pcmconnector/bin/module-worker.php ID_DEL_PLAN /ruta/privada/modulo.zip --backup-ready
+```
+
+La primera ejecución verifica el ZIP y deja el plan en **Tienda lista**. Pulsa **Ejecutar** en el panel. La siguiente ejecución de la tarea realiza el cambio y envía el resultado. Puedes retirar la tarea al cerrar el plan. Los sondeos posteriores con la versión de destino instalada solo vuelven a enviar el inventario. Una ejecución interrumpida conserva el estado de revisión del piloto y requiere comprobar el resultado antes de rearmarla.
+
+En el laboratorio, con PrestaShop 9.2.2 y PHP 8.5.13, se cerró el back office tras emparejar. El proceso rechazó un ZIP distinto, no ejecutó el paquete aprobado hasta recibir la orden del panel y verificó la migración de 1.0.0 a 1.1.0. Un nuevo ciclo reportó la versión sin volver a instalar el módulo. PHPUnit pasó 22 pruebas y 450 aserciones.
+
 El piloto acepta ZIP de hasta 20 MiB con una sola carpeta de módulo y un `config.xml` que declara su versión. Excluye el propio conector y las instalaciones multitienda. Si transcurren más de 15 minutos desde el inventario, envía uno nuevo antes de ejecutar. Revocar la conexión cancela las autorizaciones ZIP que aún esperan ejecución.
 
 Una ejecución que falla o instala una versión distinta requiere revisión antes de iniciar otra en esa tienda. Comprueba el estado del módulo, restaura la copia si corresponde y cierra la revisión en el panel. Si el proceso se interrumpió y el panel quedó en **En ejecución**, la revisión se puede cerrar manualmente 15 minutos después de vencer la autorización. Comprueba primero que el proceso haya terminado. Los resultados pendientes de confirmación se reenvían en el siguiente sondeo. El conector conserva el modo de mantenimiento que configuró el operador.

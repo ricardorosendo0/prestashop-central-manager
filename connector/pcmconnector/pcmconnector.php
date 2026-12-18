@@ -27,7 +27,7 @@ class Pcmconnector extends Module
     {
         $this->name = 'pcmconnector';
         $this->tab = 'administration';
-        $this->version = '0.2.6';
+        $this->version = '0.2.7';
         $this->author = 'PrestaShop Central Manager';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => '9.99.99'];
@@ -298,18 +298,70 @@ class Pcmconnector extends Module
 
             return;
         }
+        $this->executePreparedModule($settings, $id, $path, $request);
+    }
+
+    public function runModuleWorker(int $id, string $path): string
+    {
+        if (PHP_SAPI !== 'cli' || _PS_VERSION_ !== '9.2.2'
+            || (string) Configuration::get('PS_SHOP_ENABLE') !== '0'
+            || !class_exists('ZipArchive') || !function_exists('simplexml_load_string')
+        ) {
+            throw new RuntimeException('The worker requires a PrestaShop 9.2.2 test shop in maintenance mode.');
+        }
+        $result = '';
+        $this->withLock(function () use ($id, $path, &$result) {
+            $settings = $this->settings();
+            if (empty($settings['paired'])) {
+                throw new RuntimeException('Pair the test shop before using the worker.');
+            }
+            $this->sendPilotReceipt($settings);
+            $package = ModulePilot::inspect($path);
+            $installed = ModulePilot::installedVersion($package['name']);
+            if ($installed === $package['version']) {
+                $this->pollLocked();
+                $result = 'The target version is already installed. Inventory sent.';
+
+                return;
+            }
+            if ($installed === null || !version_compare($package['version'], $installed, '>')) {
+                throw new RuntimeException('The package must update an installed module to a newer version.');
+            }
+
+            // The OS scheduler explicitly selects both the plan and the local package.
+            $scope = ['module-worker', $settings['endpoint'], $settings['id'], $id, $package['sha256']];
+            $attempt = substr(hash_hmac('sha256', json_encode($scope), _COOKIE_KEY_), 0, 32);
+            $request = $package + ['attempt' => $attempt, 'installed' => $installed];
+            $this->pollLocked();
+            $settings = $this->settings();
+            $this->pilotRequest($settings, $id, 'prepare', $request, 'prepared');
+            $status = $this->pilotRequest($settings, $id, 'dispatch-status', ['attempt' => $attempt], 'checked');
+            if (($status['dispatched'] ?? false) !== true) {
+                $result = 'ZIP prepared. Waiting for the central panel.';
+
+                return;
+            }
+            $this->executePreparedModule($settings, $id, $path, $request);
+            $result = 'Module updated and verified.';
+        });
+
+        return $result;
+    }
+
+    private function executePreparedModule(array $settings, int $id, string $path, array $request): void
+    {
         $this->pilotRequest($settings, $id, 'claim', $request, 'claimed');
         try {
-            $applied = ModulePilot::apply($package['name'], $path, $package['version']);
+            $applied = ModulePilot::apply($request['name'], $path, $request['version']);
         } catch (Throwable $error) {
             error_log('PCM module pilot: '.get_class($error));
             $applied = false;
         }
-        $version = ModulePilot::installedVersion($package['name']);
-        $settings['pilotReceipt'] = ['id' => $id, 'attempt' => $attempt, 'version' => $version, 'applied' => $applied];
+        $version = ModulePilot::installedVersion($request['name']);
+        $settings['pilotReceipt'] = ['id' => $id, 'attempt' => $request['attempt'], 'version' => $version, 'applied' => $applied];
         $this->save($settings);
         $this->sendPilotReceipt($settings);
-        if (!$applied || $version !== $package['version']) {
+        if (!$applied || $version !== $request['version']) {
             throw new RuntimeException('Review the module in PrestaShop and restore the backup if needed.');
         }
         $this->pollLocked();

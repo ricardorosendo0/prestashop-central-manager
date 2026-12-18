@@ -84,7 +84,7 @@ final class ModulePilots
     {
         $plan = $this->find($connection->shop, $id);
         $this->validatePackage($plan, $hash, $module);
-        if ($plan->status === 'ready' && hash_equals($plan->attempt ?? '', $attempt)) {
+        if (in_array($plan->status, ['ready', 'dispatched'], true) && hash_equals($plan->attempt ?? '', $attempt)) {
             return ['prepared' => true];
         }
         if ($plan->status !== 'queued') {

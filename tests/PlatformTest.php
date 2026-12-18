@@ -256,12 +256,15 @@ final class PlatformTest extends WebTestCase
         $this->request($browser, 'POST', "$path/$id/dispatch", 204, [], $csrf);
         $this->request($browser, 'POST', "$path/$id/dispatch", 204, [], $csrf);
         self::assertTrue($this->request($browser, 'POST', "$remote/dispatch-status", 200, ['attempt' => $attempt], token: $token)['dispatched']);
+        $this->request($browser, 'POST', "$remote/prepare", 200, $claim, token: $token);
+        $this->request($browser, 'POST', "$remote/prepare", 409, [...$claim, 'attempt' => str_repeat('a', 32)], token: $token);
         $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'attempt' => str_repeat('a', 32)], token: $token);
         $this->request($browser, 'POST', "$remote/claim", 200, $claim, token: $token);
         $this->request($browser, 'POST', "$remote/claim", 200, $claim, token: $token);
         $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'attempt' => bin2hex(random_bytes(16))], token: $token);
         $this->request($browser, 'DELETE', "$path/$id", 409, csrf: $csrf);
         $this->request($browser, 'POST', "$path/$id/review", 409, ['reviewed' => true], $csrf);
+        $this->request($browser, 'POST', "$remote/prepare", 409, $claim, token: $token);
         $receipt = ['attempt' => $attempt, 'version' => '1.1.0', 'applied' => true];
         $this->request($browser, 'POST', "$remote/finish", 200, $receipt, token: $token);
         $this->request($browser, 'POST', "$remote/finish", 200, $receipt, token: $token);
