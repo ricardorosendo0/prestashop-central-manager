@@ -30,6 +30,11 @@ const updateComponents = computed(() => {
 })
 const updateStatuses = {
   planned: 'Planificada',
+  queued: 'ZIP autorizado',
+  running: 'En ejecución',
+  applied: 'Actualizada',
+  review: 'Requiere revisión',
+  reviewed: 'Revisada',
   observed: 'Versión de destino observada',
   cancelled: 'Cancelada',
 }
@@ -49,6 +54,11 @@ const activityLabels = {
   'update.planned': 'Actualización planificada',
   'update.observed': 'Versión de destino observada',
   'update.cancelled': 'Plan de actualización cancelado',
+  'update.zip_approved': 'Paquete ZIP autorizado',
+  'update.started': 'Actualización iniciada',
+  'update.applied': 'Actualización aplicada',
+  'update.review': 'Actualización pendiente de revisión',
+  'update.reviewed': 'Revisión de actualización registrada',
 }
 const tabs = computed(() => ['Resumen', 'Clientes', 'Tiendas', 'Actividad', ...(session.value?.user?.admin ? ['Usuarios'] : [])])
 const counters = computed(() => {
@@ -160,6 +170,34 @@ function cancelUpdate(id) {
     await send(path + '/' + id, 'DELETE')
     updateHistory.value = await api(path)
     notice.value = 'Plan cancelado.'
+  })
+}
+
+function approveModuleZip(id, event) {
+  const input = event.currentTarget
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  run(async () => {
+    if (!file.size || file.size > 20 * 1024 * 1024 || !file.name.toLowerCase().endsWith('.zip')) {
+      throw new Error('Selecciona un ZIP de hasta 20 MiB.')
+    }
+    const digest = await window.crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+    const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+    const path = '/api/shops/' + updateShopId.value + '/updates'
+    await send(path + '/' + id + '/approve-zip', 'POST', { sha256 })
+    updateHistory.value = await api(path)
+    notice.value = 'ZIP autorizado. Confirma la ejecución en Central Manager dentro de la tienda de pruebas.'
+  })
+}
+
+function reviewUpdate(id) {
+  if (!window.confirm('Confirma que el proceso terminó en la tienda y que revisaste el módulo y su recuperación.')) return
+  run(async () => {
+    const path = '/api/shops/' + updateShopId.value + '/updates'
+    await send(path + '/' + id + '/review', 'POST', { reviewed: true })
+    updateHistory.value = await api(path)
+    notice.value = 'Revisión registrada.'
   })
 }
 
@@ -386,7 +424,7 @@ onMounted(() => run(refresh))
             <button class="secondary" :disabled="busy" @click="closeUpdates">Cerrar</button>
           </div>
         </div>
-        <p class="mt-2 text-sm text-slate-600">Aplica el cambio desde el back office de la tienda. El panel compara cada plan con los informes del conector.</p>
+        <p class="mt-2 text-sm text-slate-600">Para el piloto de módulos ZIP, autoriza el paquete aquí y confirma la ejecución en el back office de la tienda de pruebas.</p>
         <form v-if="updateShop.connection.status === 'online' && updateComponents.length" class="mt-4 grid gap-3 sm:grid-cols-3" @submit.prevent="saveUpdate">
           <label class="label">Componente
             <select v-model="updateDraft.component" class="field" required>
@@ -411,7 +449,18 @@ onMounted(() => run(refresh))
               <p class="font-semibold">{{ entry.component }} · {{ entry.currentVersion }} → {{ entry.targetVersion }}</p>
               <p class="text-slate-600">{{ updateStatuses[entry.status] }} · {{ entry.source === 'zip' ? 'ZIP autorizado' : 'Catálogo oficial' }} · {{ date(entry.closedAt ?? entry.createdAt) }}</p>
             </div>
-            <button v-if="entry.status === 'planned'" class="link danger" :disabled="busy" @click="cancelUpdate(entry.id)">Cancelar plan</button>
+            <div class="flex flex-wrap items-center gap-3">
+              <template v-if="entry.status === 'queued'">
+                <p class="text-slate-600">Plan {{ entry.id }} · autorización hasta {{ date(entry.approvalExpiresAt) }}</p>
+              </template>
+              <label v-if="['planned', 'queued'].includes(entry.status) && entry.kind === 'module' && entry.source === 'zip' && entry.component !== 'pcmconnector' && updateShop.connection.inventory?.prestashop === '9.2.1'" class="label">
+                Autorizar ZIP
+                <input type="file" class="field" accept=".zip" :disabled="busy" @change="approveModuleZip(entry.id, $event)">
+              </label>
+              <button v-if="['planned', 'queued'].includes(entry.status)" class="link danger" :disabled="busy" @click="cancelUpdate(entry.id)">Cancelar plan</button>
+              <button v-if="entry.status === 'review' || (entry.status === 'running' && Date.parse(entry.approvalExpiresAt) + 900000 <= Date.now())"
+                class="link" :disabled="busy" @click="reviewUpdate(entry.id)">Cerrar revisión</button>
+            </div>
           </li>
         </ul>
         <p v-else class="mt-5 text-sm text-slate-600">Aún no hay planes para esta tienda.</p>

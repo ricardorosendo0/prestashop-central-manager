@@ -7,9 +7,11 @@ if (!defined('_PS_VERSION_')) {
 require_once __DIR__.'/src/Credentials.php';
 require_once __DIR__.'/src/Inventory.php';
 require_once __DIR__.'/src/Transport.php';
+require_once __DIR__.'/src/ModulePilot.php';
 
 use PcmConnector\Credentials;
 use PcmConnector\InventoryAdapter;
+use PcmConnector\ModulePilot;
 use PcmConnector\Transport;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Security\Csrf\CsrfToken;
@@ -25,7 +27,7 @@ class Pcmconnector extends Module
     {
         $this->name = 'pcmconnector';
         $this->tab = 'administration';
-        $this->version = '0.2.0';
+        $this->version = '0.2.1';
         $this->author = 'PrestaShop Central Manager';
         $this->bootstrap = true;
         $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => '9.99.99'];
@@ -108,7 +110,20 @@ class Pcmconnector extends Module
             $html .= ' <button type="submit" class="btn btn-default" name="pcm_action" value="forget" formnovalidate>'.$this->l('Forget local credential').'</button>';
         }
 
-        return $message.$html.'</form></div>';
+        $html .= '</form>';
+        if (!empty($stored['paired']) && $this->pilotAvailable()) {
+            $html .= '<hr><h4>'.$this->l('Apply approved module ZIP').'</h4>'
+                .'<form method="post" enctype="multipart/form-data">'
+                .'<input type="hidden" name="pcm_csrf" value="'.$csrf.'">'
+                .'<div class="form-group"><label for="pcm_plan">'.$this->l('Central plan ID').'</label>'
+                .'<input class="form-control" type="number" min="1" id="pcm_plan" name="pcm_plan" required></div>'
+                .'<div class="form-group"><label for="pcm_zip">'.$this->l('Approved module ZIP').'</label>'
+                .'<input class="form-control" type="file" id="pcm_zip" name="pcm_zip" accept=".zip" required></div>'
+                .'<label><input type="checkbox" name="pcm_backup" value="1" required> '.$this->l('This is a test shop and I have a current backup.').'</label> '
+                .'<button type="submit" class="btn btn-primary" name="pcm_action" value="apply_zip">'.$this->l('Apply module update').'</button></form>';
+        }
+
+        return $message.$html.'</div>';
     }
 
     private function handleForm(string $action)
@@ -125,6 +140,9 @@ class Pcmconnector extends Module
                         break;
                     case 'poll':
                         $this->pollLocked();
+                        break;
+                    case 'apply_zip':
+                        $this->applyPilot();
                         break;
                     case 'forget':
                         if (!Configuration::deleteByName(self::SETTINGS)) {
@@ -187,6 +205,7 @@ class Pcmconnector extends Module
         if (empty($settings['paired'])) {
             throw new RuntimeException('Pair the shop before sending a report.');
         }
+        $this->sendPilotReceipt($settings);
         $endpoint = Transport::endpoint($settings['endpoint']);
         $scope = $endpoint.'/api/connector/'.$settings['id'];
         $inventory = InventoryAdapter::forVersion(_PS_VERSION_);
@@ -203,6 +222,70 @@ class Pcmconnector extends Module
             'modules' => $modules,
             'theme' => $theme,
         ], 'accepted');
+    }
+
+    private function pilotAvailable(): bool
+    {
+        return _PS_VERSION_ === '9.2.1' && class_exists('ZipArchive') && function_exists('simplexml_load_string')
+            && (string) Configuration::get('PS_SHOP_ENABLE') === '0'
+            && $this->context->employee && $this->context->employee->isSuperAdmin();
+    }
+
+    private function applyPilot(): void
+    {
+        $settings = $this->settings();
+        if (!$this->pilotAvailable() || empty($settings['paired']) || ($_POST['pcm_backup'] ?? null) !== '1') {
+            throw new RuntimeException('Use a paired PrestaShop 9.2.1 test shop in maintenance mode and confirm the backup.');
+        }
+        $this->sendPilotReceipt($settings);
+        $id = filter_var($_POST['pcm_plan'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $file = $_FILES['pcm_zip'] ?? [];
+        $path = $file['tmp_name'] ?? null;
+        if (!$id || ($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($path) || !is_uploaded_file($path)) {
+            throw new RuntimeException('Enter the approved plan ID and upload the module ZIP.');
+        }
+        $package = ModulePilot::inspect($path);
+        $installed = ModulePilot::installedVersion($package['name']);
+        if ($installed === null || !version_compare($package['version'], $installed, '>')) {
+            throw new RuntimeException('The package must update an installed module to a newer version.');
+        }
+        $attempt = bin2hex(random_bytes(16));
+        $this->pilotRequest($settings, $id, 'claim', $package + ['attempt' => $attempt, 'installed' => $installed], 'claimed');
+        try {
+            $applied = ModulePilot::apply($package['name'], $path);
+        } catch (Throwable $error) {
+            error_log('PCM module pilot: '.get_class($error));
+            $applied = false;
+        }
+        $version = ModulePilot::installedVersion($package['name']);
+        $settings['pilotReceipt'] = ['id' => $id, 'attempt' => $attempt, 'version' => $version, 'applied' => $applied];
+        $this->save($settings);
+        $this->sendPilotReceipt($settings);
+        if (!$applied || $version !== $package['version']) {
+            throw new RuntimeException('Review the module in PrestaShop and restore the backup if needed.');
+        }
+        $this->pollLocked();
+    }
+
+    private function sendPilotReceipt(array &$settings): void
+    {
+        $receipt = $settings['pilotReceipt'] ?? null;
+        if ($receipt !== null) {
+            $id = $receipt['id'];
+            unset($receipt['id']);
+            $this->pilotRequest($settings, $id, 'finish', $receipt, 'recorded');
+            unset($settings['pilotReceipt']);
+            $this->save($settings);
+        }
+    }
+
+    private function pilotRequest(array $settings, int $id, string $operation, array $payload, string $expected): void
+    {
+        $endpoint = Transport::endpoint($settings['endpoint']);
+        $scope = $endpoint.'/api/connector/'.$settings['id'];
+        $token = (new Credentials(_COOKIE_KEY_))->open($settings['credential'], $scope);
+        $url = Transport::connectorUrl($endpoint, $settings['id'], 'updates/'.$id.'/'.$operation);
+        (new Transport())->post($url, $token, $payload, $expected);
     }
 
     private function withLock(callable $callback)

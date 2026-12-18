@@ -10,7 +10,18 @@ El conector comunica el nombre técnico y la versión del tema activo junto con 
 
 En **Tiendas → Actualizaciones**, un administrador puede seleccionar un módulo inventariado o el tema activo, registrar la versión de destino y elegir la fuente prevista. Para crear un plan se requiere una tienda en línea con una versión instalada conocida y una versión de destino superior. Cada componente puede tener un plan pendiente. El historial registra el alta, la cancelación y la primera vez que un informe de esa tienda muestra exactamente la versión de destino.
 
-En este incremento el cambio del componente se realiza desde el back office de la tienda. «Versión de destino observada» indica que el informe de la tienda coincide con el plan. El panel está pendiente de resolver las versiones disponibles en el catálogo, recibir ZIP y ejecutar las operaciones desde el conector.
+«Versión de destino observada» indica que un informe coincide con el plan de seguimiento. Para ejecutar el primer piloto usa el flujo de ZIP descrito a continuación. La resolución de versiones del catálogo oficial y la ejecución de temas siguen pendientes.
+
+## Piloto de módulos por ZIP en PrestaShop 9.2.1
+
+1. Instala el panel de la rama de fase 2 y el conector 0.2.1 en una tienda de pruebas. Empareja la tienda y envía un inventario.
+2. En **Tiendas → Actualizaciones**, crea un plan de módulo con fuente **ZIP autorizado**. En ese plan, selecciona el archivo en **Autorizar ZIP**. El navegador calcula su SHA-256 y el panel registra la autorización durante 30 minutos. El archivo permanece en el equipo del operador.
+3. Haz una copia de la base de datos y los archivos de la tienda de pruebas. Pon la tienda en mantenimiento. Desde **Gestor de módulos → Central Manager → Configurar**, un superadministrador introduce el ID del plan, sube el mismo ZIP y confirma que dispone de la copia.
+4. El conector comprueba el nombre y la versión declarados en el `config.xml`, la versión instalada y la huella autorizada. PrestaShop aplica la actualización con su gestor nativo. El panel marca **Actualizada** cuando el conector confirma que la versión instalada coincide con la versión de destino.
+
+El piloto acepta ZIP de hasta 20 MiB con una sola carpeta de módulo y un `config.xml` que declara su versión. Excluye el propio conector y las instalaciones multitienda. Si transcurren más de 15 minutos desde el inventario, envía uno nuevo antes de ejecutar. Revocar la conexión cancela las autorizaciones ZIP que aún esperan ejecución.
+
+Una ejecución que falla o instala una versión distinta requiere revisión antes de iniciar otra en esa tienda. Comprueba el estado del módulo, restaura la copia si corresponde y cierra la revisión en el panel. Si el proceso se interrumpió y el panel quedó en **En ejecución**, la revisión se puede cerrar manualmente 15 minutos después de vencer la autorización. Comprueba primero que el proceso haya terminado. Los resultados pendientes de confirmación se reenvían en el siguiente sondeo. El conector conserva el modo de mantenimiento que configuró el operador.
 
 ## Actualizar el panel existente en un alojamiento
 
@@ -21,6 +32,8 @@ El conector 0.2.0 amplía el inventario con el tema activo. Para probarlo, actua
 ## Validación del incremento
 
 En Chromium, Apache con PHP-FPM 8.4 y MariaDB 11.8 se instaló el panel 0.1.5, se registró y emparejó una tienda de laboratorio y se reemplazó el ZIP del panel. El paquete aplicó la migración al abrir la URL habitual. Se volvió a iniciar sesión con el usuario existente y se conservaron el cliente, la tienda y la conexión. Desde la interfaz se creó un plan de módulo con fuente de catálogo y uno de tema con fuente ZIP. Ambos se verificaron con un informe simulado que incluía las versiones de destino.
+
+Con el conector 0.2.1 se probó el piloto real desde Chromium en una tienda aislada de PrestaShop 9.2.1 con PHP 8.5.13. Se autorizó un ZIP desde el panel, se rechazó un archivo distinto con la misma versión declarada y se aplicó la actualización nativa de un módulo de prueba de 1.0.0 a 1.1.0. Se comprobó la ejecución de su migración, la versión instalada y el estado **Actualizada** en el panel. PHPUnit completó 18 pruebas y 230 aserciones, incluidos los reintentos de una autorización y el cierre de un resultado que requiere revisión.
 
 PrestaShop 9.2.1 incluye un método `ThemeManager::upgrade()` que devuelve éxito sin cambiar el tema. El ejecutor de temas debe usar un procedimiento que compruebe la versión final y cubra archivos personalizados, tema activo, caché y recuperación. [Código de PrestaShop 9.2.1](https://github.com/PrestaShop/PrestaShop/blob/9.2.1/src/Core/Addon/Theme/ThemeManager.php#L144-L147)
 

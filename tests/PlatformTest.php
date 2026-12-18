@@ -195,6 +195,78 @@ final class PlatformTest extends WebTestCase
         self::assertSame(1, count(array_keys($activity, 'update.cancelled', true)));
     }
 
+    public function testZipPilotBindsApprovalAndResultToTheShopAndOneAttempt(): void
+    {
+        $browser = self::createClient();
+        $csrf = $this->signIn($browser, $this->createAdmin());
+        $client = $this->request($browser, 'POST', '/api/clients', 201, ['name' => 'Pilot'], $csrf)['id'];
+        $shop = $this->request($browser, 'POST', '/api/shops', 201, [
+            'clientId' => $client, 'name' => 'Pilot', 'url' => 'https://pilot.example',
+        ], $csrf)['id'];
+        $pair = $this->request($browser, 'POST', "/api/shops/$shop/connection", 201, csrf: $csrf);
+        $connector = '/api/connector/'.$pair['id'];
+        $token = bin2hex(random_bytes(32));
+        $this->request($browser, 'POST', $connector.'/pair', 200, ['code' => $pair['code']], token: $token);
+        $this->request($browser, 'POST', $connector.'/poll', 200, [
+            'sequence' => 1, 'prestashop' => '9.2.1', 'php' => '8.5.13', 'health' => 'healthy',
+            'modules' => [['name' => 'sample', 'version' => '1.0.0', 'enabled' => true]],
+        ], token: $token);
+        $path = "/api/shops/$shop/updates";
+        $plan = $this->request($browser, 'POST', $path, 201, [
+            'kind' => 'module', 'component' => 'sample', 'source' => 'zip', 'targetVersion' => '1.1.0',
+        ], $csrf);
+        $id = $plan['id'];
+        $hash = hash('sha256', 'approved archive fixture');
+        $attempt = bin2hex(random_bytes(16));
+        $claim = ['attempt' => $attempt, 'sha256' => $hash, 'name' => 'sample', 'version' => '1.1.0', 'installed' => '1.0.0'];
+        $remote = "$connector/updates/$id";
+        $this->request($browser, 'POST', "$remote/claim", 409, $claim, token: $token);
+        $this->request($browser, 'POST', "$path/$id/approve-zip", 403, ['sha256' => $hash]);
+        self::assertSame('queued', $this->request($browser, 'POST', "$path/$id/approve-zip", 200, ['sha256' => $hash], $csrf)['status']);
+        $this->request($browser, 'POST', "$path/$id/approve-zip", 200, ['sha256' => $hash], $csrf);
+        $this->request($browser, 'POST', "$remote/claim", 401, $claim, token: bin2hex(random_bytes(32)));
+        $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'sha256' => hash('sha256', 'different')], token: $token);
+        $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'version' => '1.2.0'], token: $token);
+        $this->request($browser, 'POST', "$remote/claim", 200, $claim, token: $token);
+        $this->request($browser, 'POST', "$remote/claim", 200, $claim, token: $token);
+        $this->request($browser, 'POST', "$remote/claim", 409, [...$claim, 'attempt' => bin2hex(random_bytes(16))], token: $token);
+        $this->request($browser, 'DELETE', "$path/$id", 409, csrf: $csrf);
+        $this->request($browser, 'POST', "$path/$id/review", 409, ['reviewed' => true], $csrf);
+        $receipt = ['attempt' => $attempt, 'version' => '1.1.0', 'applied' => true];
+        $this->request($browser, 'POST', "$remote/finish", 200, $receipt, token: $token);
+        $this->request($browser, 'POST', "$remote/finish", 200, $receipt, token: $token);
+        self::assertSame('applied', $this->request($browser, 'GET', $path, 200)[0]['status']);
+        $activity = array_column($this->request($browser, 'GET', '/api/dashboard', 200)['activity'], 'action');
+        foreach (['update.zip_approved', 'update.started', 'update.applied'] as $action) {
+            self::assertSame(1, count(array_keys($activity, $action, true)));
+        }
+
+        $this->request($browser, 'POST', $connector.'/poll', 200, [
+            'sequence' => 2, 'prestashop' => '9.2.1', 'php' => '8.5.13', 'health' => 'degraded',
+            'modules' => [['name' => 'sample', 'version' => '1.1.0', 'enabled' => true]],
+        ], token: $token);
+        // Planning requires a healthy report. Approval and execution remain compatible with maintenance mode.
+        $this->request($browser, 'POST', $connector.'/poll', 200, [
+            'sequence' => 3, 'prestashop' => '9.2.1', 'php' => '8.5.13', 'health' => 'healthy',
+            'modules' => [['name' => 'sample', 'version' => '1.1.0', 'enabled' => true]],
+        ], token: $token);
+        $retry = $this->request($browser, 'POST', $path, 201, [
+            'kind' => 'module', 'component' => 'sample', 'source' => 'zip', 'targetVersion' => '1.2.0',
+        ], $csrf);
+        $retryId = $retry['id'];
+        $retryAttempt = bin2hex(random_bytes(16));
+        $this->request($browser, 'POST', "$path/$retryId/approve-zip", 200, ['sha256' => $hash], $csrf);
+        $this->request($browser, 'POST', "$connector/updates/$retryId/claim", 200, [
+            ...$claim, 'attempt' => $retryAttempt, 'installed' => '1.1.0', 'version' => '1.2.0',
+        ], token: $token);
+        $failed = ['attempt' => $retryAttempt, 'version' => '1.1.0', 'applied' => true];
+        $this->request($browser, 'POST', "$connector/updates/$retryId/finish", 200, $failed, token: $token);
+        self::assertSame('review', $this->request($browser, 'GET', $path, 200)[0]['status']);
+        $this->request($browser, 'POST', "$path/$retryId/review", 204, ['reviewed' => true], $csrf);
+        $this->request($browser, 'POST', "$connector/updates/$retryId/finish", 200, $failed, token: $token);
+        self::assertSame('reviewed', $this->request($browser, 'GET', $path, 200)[0]['status']);
+    }
+
     private function createAdmin(): string
     {
         $container = self::getContainer();

@@ -1,0 +1,158 @@
+<?php
+
+namespace App\Service;
+
+use App\Entity\Activity;
+use App\Entity\Connection;
+use App\Entity\Shop;
+use App\Entity\UpdatePlan;
+use App\Entity\User;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+final class ModulePilots
+{
+    public function __construct(private EntityManagerInterface $db, private ClockInterface $clock)
+    {
+    }
+
+    public function approve(Shop $shop, int $id, User $actor, string $hash): UpdatePlan
+    {
+        return $this->db->wrapInTransaction(function () use ($shop, $id, $actor, $hash): UpdatePlan {
+            $this->db->lock($shop, LockMode::PESSIMISTIC_WRITE);
+            $connection = $this->db->getRepository(Connection::class)->findOneBy(['shop' => $shop]);
+            if ($connection !== null) {
+                $this->db->refresh($connection, LockMode::PESSIMISTIC_WRITE);
+            }
+            $plan = $this->find($shop, $id);
+            if ($plan->kind !== 'module' || $plan->source !== 'zip'
+                || strcasecmp($plan->component, 'pcmconnector') === 0 || !preg_match('/\A[a-zA-Z0-9_]+\z/', $plan->component)
+                || !in_array($plan->status, ['planned', 'queued'], true)
+            ) {
+                throw new HttpException(409, 'Este plan no admite la actualización piloto por ZIP.');
+            }
+            if ($connection === null || ($connection->report['prestashop'] ?? null) !== '9.2.1'
+                || $connection->tokenHash === null || $connection->lastSeenAt === null
+                || $connection->lastSeenAt <= $this->clock->now()->modify('-15 minutes')
+                || !$this->matchesCurrent($connection, $plan)
+            ) {
+                throw new HttpException(409, 'El piloto requiere un informe reciente de PrestaShop 9.2.1 con la versión inicial del módulo.');
+            }
+            if ($plan->status === 'queued' && $plan->packageHash === $hash && $plan->approvalExpiresAt > $this->clock->now()) {
+                return $plan;
+            }
+            $plan->packageHash = $hash;
+            $plan->approvalExpiresAt = $this->clock->now()->modify('+30 minutes');
+            $plan->status = 'queued';
+            $this->record($plan, 'update.zip_approved', $actor);
+
+            return $plan;
+        });
+    }
+
+    public function claim(Connection $connection, int $id, string $hash, string $attempt, array $module): array
+    {
+        $plan = $this->find($connection->shop, $id);
+        if ($plan->component !== ($module['name'] ?? null) || $plan->targetVersion !== ($module['version'] ?? null)
+            || $plan->currentVersion !== ($module['installed'] ?? null) || !hash_equals($plan->packageHash ?? '', $hash)
+            || $plan->approvalExpiresAt === null || $plan->approvalExpiresAt <= $this->clock->now()
+        ) {
+            throw new HttpException(409, 'El ZIP, el módulo o las versiones no coinciden con la autorización vigente.');
+        }
+        if ($plan->status === 'running' && hash_equals($plan->attempt ?? '', $attempt)) {
+            return ['claimed' => true];
+        }
+        if ($plan->status !== 'queued' || $connection->lastSeenAt === null
+            || $connection->lastSeenAt <= $this->clock->now()->modify('-15 minutes')
+            || ($connection->report['prestashop'] ?? null) !== '9.2.1'
+            || !$this->matchesCurrent($connection, $plan) || $this->db
+            ->getRepository(UpdatePlan::class)->findOneBy(['shop' => $connection->shop, 'status' => ['running', 'review']]) !== null
+        ) {
+            throw new HttpException(409, 'Este plan no se puede ejecutar en el estado actual de la tienda.');
+        }
+        $plan->attempt = $attempt;
+        $plan->status = 'running';
+        $this->record($plan, 'update.started');
+
+        return ['claimed' => true];
+    }
+
+    public function finish(Connection $connection, int $id, string $attempt, ?string $version, bool $applied): array
+    {
+        $plan = $this->find($connection->shop, $id);
+        if (!hash_equals($plan->attempt ?? '', $attempt)) {
+            throw new HttpException(409, 'La ejecución no coincide con el intento registrado.');
+        }
+        $status = $applied && $version === $plan->targetVersion ? 'applied' : 'review';
+        if (in_array($plan->status, [$status, 'reviewed'], true)) {
+            return ['recorded' => true];
+        }
+        if ($plan->status !== 'running') {
+            throw new HttpException(409, 'La ejecución ya tiene un resultado registrado.');
+        }
+        $plan->status = $status;
+        $plan->closedAt = $this->clock->now();
+        $this->record($plan, 'update.'.$status);
+
+        return ['recorded' => true];
+    }
+
+    public function acknowledgeReview(Shop $shop, int $id, User $actor): void
+    {
+        $this->db->wrapInTransaction(function () use ($shop, $id, $actor): void {
+            $plan = $this->find($shop, $id);
+            if ($plan->status === 'reviewed') {
+                return;
+            }
+            $interrupted = $plan->status === 'running' && $plan->approvalExpiresAt !== null
+                && $plan->approvalExpiresAt->modify('+15 minutes') <= $this->clock->now();
+            if ($plan->status !== 'review' && !$interrupted) {
+                throw new HttpException(409, 'El plan todavía no se puede cerrar como revisado.');
+            }
+            $plan->status = 'reviewed';
+            $plan->closedAt = $this->clock->now();
+            $this->record($plan, 'update.reviewed', $actor);
+        });
+    }
+
+    public function cancelApprovals(Shop $shop, User $actor): void
+    {
+        foreach ($this->db->getRepository(UpdatePlan::class)->findBy(['shop' => $shop, 'status' => 'queued']) as $plan) {
+            $this->db->refresh($plan, LockMode::PESSIMISTIC_WRITE);
+            if ($plan->status === 'queued') {
+                $plan->status = 'cancelled';
+                $plan->closedAt = $this->clock->now();
+                $this->record($plan, 'update.cancelled', $actor);
+            }
+        }
+    }
+
+    private function matchesCurrent(Connection $connection, UpdatePlan $plan): bool
+    {
+        foreach ($connection->report['modules'] ?? [] as $module) {
+            if ($module['name'] === $plan->component) {
+                return $module['version'] === $plan->currentVersion;
+            }
+        }
+
+        return false;
+    }
+
+    private function find(Shop $shop, int $id): UpdatePlan
+    {
+        $plan = $this->db->find(UpdatePlan::class, $id, LockMode::PESSIMISTIC_WRITE);
+        if ($plan === null || $plan->shop->id !== $shop->id) {
+            throw new HttpException(404, 'Plan no encontrado.');
+        }
+
+        return $plan;
+    }
+
+    private function record(UpdatePlan $plan, string $action, ?User $actor = null): void
+    {
+        $shop = $plan->shop;
+        $this->db->persist(new Activity($shop->client->tenant, $action, $shop->client->id, $shop->id, $actor?->id));
+    }
+}

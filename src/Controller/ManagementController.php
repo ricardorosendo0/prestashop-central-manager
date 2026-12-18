@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Entity\UpdatePlan;
 use App\Service\Connections;
 use App\Service\Input;
+use App\Service\ModulePilots;
 use App\Service\UpdatePlans;
 use Doctrine\DBAL\Exception\ConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -214,10 +215,37 @@ final class ManagementController extends AbstractController
             return $this->json($this->updateData($plan), 201);
         }
         $repository = $this->db->getRepository(UpdatePlan::class);
-        $plans = $repository->findBy(['shop' => $shop, 'status' => 'planned'], ['id' => 'DESC']);
-        $history = $repository->findBy(['shop' => $shop, 'status' => ['observed', 'cancelled']], ['id' => 'DESC'], 50);
+        $plans = $repository->findBy(['shop' => $shop, 'status' => ['planned', 'queued', 'running', 'review']], ['id' => 'DESC']);
+        $history = $repository->findBy(['shop' => $shop, 'status' => ['observed', 'cancelled', 'applied', 'reviewed']], ['id' => 'DESC'], 50);
 
         return $this->json(array_map($this->updateData(...), [...$plans, ...$history]), headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/shops/{id}/updates/{planId}/approve-zip', requirements: ['id' => '\d+', 'planId' => '\d+'], methods: ['POST'])]
+    public function approveZip(int $id, int $planId, Request $request, ModulePilots $pilots): JsonResponse
+    {
+        $actor = $this->authorizeWrite($request);
+        $shop = $this->findShop($id, $actor);
+        $data = Input::json($request);
+        $hash = strtolower(Input::text($data, 'sha256', 64));
+        if (!preg_match('/\A[a-f0-9]{64}\z/', $hash)) {
+            throw new HttpException(400, 'Introduce la suma SHA-256 del paquete autorizado.');
+        }
+
+        return $this->json($this->updateData($pilots->approve($shop, $planId, $actor, $hash)), headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/shops/{id}/updates/{planId}/review', requirements: ['id' => '\d+', 'planId' => '\d+'], methods: ['POST'])]
+    public function finishReview(int $id, int $planId, Request $request, ModulePilots $pilots): JsonResponse
+    {
+        $actor = $this->authorizeWrite($request);
+        $shop = $this->findShop($id, $actor);
+        if ((Input::json($request)['reviewed'] ?? null) !== true) {
+            throw new HttpException(400, 'Confirma que revisaste el estado de la tienda.');
+        }
+        $pilots->acknowledgeReview($shop, $planId, $actor);
+
+        return $this->json(null, 204);
     }
 
     private function updateData(UpdatePlan $plan): array
@@ -226,6 +254,7 @@ final class ManagementController extends AbstractController
             'id' => $plan->id, 'kind' => $plan->kind, 'component' => $plan->component,
             'currentVersion' => $plan->currentVersion, 'targetVersion' => $plan->targetVersion,
             'source' => $plan->source, 'status' => $plan->status,
+            'approvalExpiresAt' => $plan->approvalExpiresAt?->format(DATE_ATOM),
             'createdAt' => $plan->createdAt->format(DATE_ATOM), 'closedAt' => $plan->closedAt?->format(DATE_ATOM),
         ];
     }

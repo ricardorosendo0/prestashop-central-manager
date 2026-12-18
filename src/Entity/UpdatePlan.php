@@ -17,6 +17,15 @@ class UpdatePlan
     #[ORM\Column(nullable: true)]
     public ?\DateTimeImmutable $closedAt = null;
 
+    #[ORM\Column(length: 64, nullable: true)]
+    public ?string $packageHash = null;
+
+    #[ORM\Column(nullable: true)]
+    public ?\DateTimeImmutable $approvalExpiresAt = null;
+
+    #[ORM\Column(length: 32, nullable: true)]
+    public ?string $attempt = null;
+
     public function __construct(
         #[ORM\ManyToOne, ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')] public Shop $shop,
         #[ORM\Column(length: 12)] public string $kind,

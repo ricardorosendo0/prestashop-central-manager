@@ -4,6 +4,8 @@ namespace App\Controller;
 
 use App\Service\Connections;
 use App\Service\Input;
+use App\Service\ModulePilots;
+use App\Entity\Connection;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -83,6 +85,41 @@ final class ConnectorController
         $this->connections->report($id, $token, $sequence, $report);
 
         return new JsonResponse(['accepted' => true, 'jobs' => []], headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/updates/{planId}/{operation}', requirements: ['planId' => '\d+', 'operation' => 'claim|finish'], methods: ['POST'])]
+    public function modulePilot(string $id, int $planId, string $operation, Request $request, ModulePilots $pilots): JsonResponse
+    {
+        $this->checkTransport($request);
+        $token = $this->token($request);
+        $data = Input::json($request);
+        $attempt = Input::text($data, 'attempt', 32);
+        if (!preg_match('/\A[a-f0-9]{32}\z/', $attempt)) {
+            throw new BadRequestHttpException('El identificador del intento es inválido.');
+        }
+        if ($operation === 'claim') {
+            $hash = Input::text($data, 'sha256', 64);
+            if (!preg_match('/\A[a-f0-9]{64}\z/', $hash)) {
+                throw new BadRequestHttpException('La suma SHA-256 es inválida.');
+            }
+            $module = [
+                'name' => Input::text($data, 'name', 96),
+                'version' => Input::text($data, 'version', 64),
+                'installed' => Input::text($data, 'installed', 64),
+            ];
+            $response = $this->connections->withCredential($id, $token, fn (Connection $connection) =>
+                $pilots->claim($connection, $planId, $hash, $attempt, $module));
+        } else {
+            $applied = $data['applied'] ?? null;
+            if (!is_bool($applied)) {
+                throw new BadRequestHttpException('El resultado de la ejecución es inválido.');
+            }
+            $version = isset($data['version']) ? Input::text($data, 'version', 64) : null;
+            $response = $this->connections->withCredential($id, $token, fn (Connection $connection) =>
+                $pilots->finish($connection, $planId, $attempt, $version, $applied));
+        }
+
+        return new JsonResponse($response, headers: ['Cache-Control' => 'no-store']);
     }
 
     private function checkTransport(Request $request): void
