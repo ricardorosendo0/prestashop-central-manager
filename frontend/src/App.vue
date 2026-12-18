@@ -453,7 +453,7 @@ onMounted(() => run(refresh))
               <template v-if="entry.status === 'queued'">
                 <p class="text-slate-600">Plan {{ entry.id }} · autorización hasta {{ date(entry.approvalExpiresAt) }}</p>
               </template>
-              <label v-if="['planned', 'queued'].includes(entry.status) && entry.kind === 'module' && entry.source === 'zip' && entry.component !== 'pcmconnector' && updateShop.connection.inventory?.prestashop === '9.2.1'" class="label">
+              <label v-if="['planned', 'queued'].includes(entry.status) && entry.kind === 'module' && entry.source === 'zip' && entry.component !== 'pcmconnector' && updateShop.connection.moduleZipPilot" class="label">
                 Autorizar ZIP
                 <input type="file" class="field" accept=".zip" :disabled="busy" @change="approveModuleZip(entry.id, $event)">
               </label>

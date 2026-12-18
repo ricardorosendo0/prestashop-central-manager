@@ -319,6 +319,7 @@ final class ManagementController extends AbstractController
                 'status' => $connection?->status($this->clock->now()) ?? 'unpaired',
                 'lastSeenAt' => $connection?->lastSeenAt?->format(DATE_ATOM),
                 'inventory' => $connection?->report,
+                'moduleZipPilot' => ModulePilots::supports($connection?->report['prestashop'] ?? null),
             ],
         ];
     }

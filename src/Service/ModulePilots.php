@@ -18,6 +18,11 @@ final class ModulePilots
     {
     }
 
+    public static function supports(?string $version): bool
+    {
+        return in_array($version, ['9.2.1', '9.2.2'], true);
+    }
+
     public function approve(Shop $shop, int $id, User $actor, string $hash): UpdatePlan
     {
         return $this->db->wrapInTransaction(function () use ($shop, $id, $actor, $hash): UpdatePlan {
@@ -33,12 +38,12 @@ final class ModulePilots
             ) {
                 throw new HttpException(409, 'Este plan no admite la actualización piloto por ZIP.');
             }
-            if ($connection === null || ($connection->report['prestashop'] ?? null) !== '9.2.1'
+            if ($connection === null || !self::supports($connection->report['prestashop'] ?? null)
                 || $connection->tokenHash === null || $connection->lastSeenAt === null
                 || $connection->lastSeenAt <= $this->clock->now()->modify('-15 minutes')
                 || !$this->matchesCurrent($connection, $plan)
             ) {
-                throw new HttpException(409, 'El piloto requiere un informe reciente de PrestaShop 9.2.1 con la versión inicial del módulo.');
+                throw new HttpException(409, 'El piloto requiere un informe reciente de PrestaShop 9.2.1 o 9.2.2 con la versión inicial del módulo.');
             }
             if ($plan->status === 'queued' && $plan->packageHash === $hash && $plan->approvalExpiresAt > $this->clock->now()) {
                 return $plan;
@@ -66,7 +71,7 @@ final class ModulePilots
         }
         if ($plan->status !== 'queued' || $connection->lastSeenAt === null
             || $connection->lastSeenAt <= $this->clock->now()->modify('-15 minutes')
-            || ($connection->report['prestashop'] ?? null) !== '9.2.1'
+            || !self::supports($connection->report['prestashop'] ?? null)
             || !$this->matchesCurrent($connection, $plan) || $this->db
             ->getRepository(UpdatePlan::class)->findOneBy(['shop' => $connection->shop, 'status' => ['running', 'review']]) !== null
         ) {

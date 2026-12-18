@@ -9,7 +9,7 @@ Panel central para administrar inicialmente **81 tiendas PrestaShop** de varios 
 - Backend: **Symfony**, Doctrine ORM/Migrations, Symfony Security, Messenger y Scheduler. No Laravel.
 - Frontend: **Vue 3 + Tailwind CSS**.
 - Persistencia: MariaDB/MySQL.
-- Conector: módulo PHP ligero instalable en cada tienda, compatible por adaptadores y pruebas separadas con **PrestaShop 1.7, 8 y 9**.
+- Conector: módulo PHP ligero instalable en cada tienda, compatible desde **PrestaShop 1.7.8.11**, con adaptadores y pruebas separadas para las ramas 1.7, 8 y 9.
 - Comunicación: **HTTPS**, preferiblemente polling saliente del conector para recoger trabajos; no depender de SSH, Plesk ni cPanel.
 - Repositorio: `ricardorosendo0/prestashop-central-manager`.
 - Desarrollo: **Codex Cloud de OpenAI**; trabajar en rama de funcionalidad, pruebas y Pull Request para revisión antes de fusionar a `main`.

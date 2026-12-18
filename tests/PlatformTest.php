@@ -5,6 +5,7 @@ namespace App\Tests;
 use App\Entity\Tenant;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -152,11 +153,13 @@ final class PlatformTest extends WebTestCase
         $token = bin2hex(random_bytes(32));
         $this->request($browser, 'POST', $poll.'/pair', 200, ['code' => $pair['code']], token: $token);
         $report = [
-            'sequence' => 1, 'prestashop' => '9.2.1', 'php' => '8.5.14', 'health' => 'healthy',
+            'sequence' => 1, 'prestashop' => '1.7.8.11', 'php' => '7.4.33', 'health' => 'healthy',
             'modules' => [['name' => 'catalog', 'version' => '1.2.3', 'enabled' => true]],
             'theme' => ['name' => 'classic', 'version' => '3.1.0'],
         ];
         $this->request($browser, 'POST', $poll.'/poll', 200, $report, token: $token);
+        $inventoryView = $this->request($browser, 'GET', '/api/dashboard', 200)['shops'][0]['connection'];
+        self::assertFalse($inventoryView['moduleZipPilot']);
         $this->request($browser, 'POST', $path, 409, [...$incoming, 'targetVersion' => '1.0.0'], $csrf);
         $module = $this->request($browser, 'POST', $path, 201, $incoming, $csrf);
         self::assertSame('1.2.3', $module['currentVersion']);
@@ -195,7 +198,9 @@ final class PlatformTest extends WebTestCase
         self::assertSame(1, count(array_keys($activity, 'update.cancelled', true)));
     }
 
-    public function testZipPilotBindsApprovalAndResultToTheShopAndOneAttempt(): void
+    #[TestWith(['9.2.1'])]
+    #[TestWith(['9.2.2'])]
+    public function testZipPilotBindsApprovalAndResultToTheShopAndOneAttempt(string $version): void
     {
         $browser = self::createClient();
         $csrf = $this->signIn($browser, $this->createAdmin());
@@ -208,9 +213,10 @@ final class PlatformTest extends WebTestCase
         $token = bin2hex(random_bytes(32));
         $this->request($browser, 'POST', $connector.'/pair', 200, ['code' => $pair['code']], token: $token);
         $this->request($browser, 'POST', $connector.'/poll', 200, [
-            'sequence' => 1, 'prestashop' => '9.2.1', 'php' => '8.5.13', 'health' => 'healthy',
+            'sequence' => 1, 'prestashop' => $version, 'php' => '8.5.13', 'health' => 'healthy',
             'modules' => [['name' => 'sample', 'version' => '1.0.0', 'enabled' => true]],
         ], token: $token);
+        self::assertTrue($this->request($browser, 'GET', '/api/dashboard', 200)['shops'][0]['connection']['moduleZipPilot']);
         $path = "/api/shops/$shop/updates";
         $plan = $this->request($browser, 'POST', $path, 201, [
             'kind' => 'module', 'component' => 'sample', 'source' => 'zip', 'targetVersion' => '1.1.0',
@@ -242,12 +248,12 @@ final class PlatformTest extends WebTestCase
         }
 
         $this->request($browser, 'POST', $connector.'/poll', 200, [
-            'sequence' => 2, 'prestashop' => '9.2.1', 'php' => '8.5.13', 'health' => 'degraded',
+            'sequence' => 2, 'prestashop' => $version, 'php' => '8.5.13', 'health' => 'degraded',
             'modules' => [['name' => 'sample', 'version' => '1.1.0', 'enabled' => true]],
         ], token: $token);
         // Planning requires a healthy report. Approval and execution remain compatible with maintenance mode.
         $this->request($browser, 'POST', $connector.'/poll', 200, [
-            'sequence' => 3, 'prestashop' => '9.2.1', 'php' => '8.5.13', 'health' => 'healthy',
+            'sequence' => 3, 'prestashop' => $version, 'php' => '8.5.13', 'health' => 'healthy',
             'modules' => [['name' => 'sample', 'version' => '1.1.0', 'enabled' => true]],
         ], token: $token);
         $retry = $this->request($browser, 'POST', $path, 201, [
