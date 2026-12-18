@@ -20,7 +20,7 @@ El módulo requiere una instalación de tienda única, PHP 7.1 o superior compat
 ```
 
 1. Descarga `pcmconnector.zip` de GitHub o genera el paquete localmente con `bin/package-connector`. Sube ese ZIP al gestor de módulos de la tienda de pruebas. El módulo selecciona su adaptador según la versión de PrestaShop. [Paquete del conector](../dist/pcmconnector.zip)
-2. Crea una tienda en el panel y pulsa **Emitir código**. Copia la URL HTTPS, el ID y el código que muestra el panel. Si la URL termina en `/index.php`, usa el conector 0.1.1. El código dura diez minutos. El conector genera su propia credencial aleatoria y la cifra localmente con una clave derivada de la tienda. El panel conserva solo hashes.
+2. Crea una tienda en el panel y pulsa **Emitir código**. Copia la URL HTTPS, el ID y el código que muestra el panel. Usa el conector 0.1.2 para emparejar desde el formulario del back office de PrestaShop 9. El código dura diez minutos. El conector genera su propia credencial aleatoria y la cifra localmente con una clave derivada de la tienda. El panel conserva solo hashes.
 3. Pulsa **Send inventory now**. Comprueba las versiones de PrestaShop y PHP, los módulos instalados, su estado y la hora del último reporte en el panel. La conexión pasa a «Sin señal reciente» tras quince minutos sin un reporte nuevo.
 4. Revoca desde el panel y confirma que el siguiente sondeo recibe HTTP 401. Después usa **Forget local credential** en la tienda antes de emparejarla de nuevo o desinstalar el módulo. Para restaurar una copia de seguridad antigua del módulo, revoca y vuelve a emparejar para reiniciar la secuencia de reportes.
 
@@ -44,8 +44,20 @@ La suite de PHPUnit pasó 8 pruebas con 91 aserciones contra MariaDB. Abarca aut
 
 ### Validación conjunta con el panel 0.1.5
 
-Los dos ZIP publicados se verificaron tras descargarlos de GitHub. El panel se instaló desde Chromium en Apache con PHP-FPM 8.4 y MariaDB 11.8 bajo `/Data-test/index.php`. El conector 0.1.1 instalado desde el ZIP actualizado en PrestaShop 8.2.6 con PHP 8.1.34 se emparejó por HTTPS y reportó 67 módulos. Repetir el reporte generó una sola entrada de actividad. Tras revocar la conexión, el inventario dejó de mostrarse y el siguiente sondeo recibió HTTP 401.
+Los dos ZIP publicados se verificaron tras descargarlos de GitHub. El panel se instaló desde Chromium en Apache con PHP-FPM 8.4 y MariaDB 11.8 bajo `/Data-test/index.php`. El conector 0.1.1 se instaló desde el ZIP actualizado en tiendas de laboratorio separadas.
+
+| PrestaShop | PHP | Módulos recibidos por el panel 0.1.5 |
+| --- | --- | --- |
+| 1.7.8.11 | 7.4.33 | 55 |
+| 8.2.6 | 8.1.34 | 67 |
+| 9.0.0 | 8.4.28 | 77 |
+
+En cada tienda se comprobó el emparejamiento HTTPS. Repetir el reporte generó una sola entrada de actividad. Tras revocar la conexión, el inventario dejó de mostrarse y el siguiente sondeo recibió HTTP 401.
 
 Se probó además el conector empaquetado contra el panel 0.1.5 con las APIs de PrestaShop 1.7, 8 y 9 simuladas. En Apache con PHP-FPM se reprodujo un HTTP 401 durante el emparejamiento cuando PHP no recibía la cabecera `Authorization`. Al habilitar `CGIPassAuth On` para el directorio del panel se completó el flujo. [Diagnóstico de instalación](PANEL_INSTALLATION.md#si-el-conector-recibe-http-401-al-emparejar)
+
+### Configuración del conector 0.1.2 en PrestaShop 9.2.1
+
+En el back office de PrestaShop 9.2.1 con PHP 8.5.13 se reprodujo el aviso «The form session has expired» en el conector 0.1.1. Tras actualizar a 0.1.2, Chromium comprobó la disposición del formulario a 1366 y 390 píxeles, el rechazo de un token inválido con un formulario nuevo para reintentar y el emparejamiento HTTPS. El panel 0.1.5 recibió 81 módulos. Se verificaron la revocación y la eliminación de la credencial local desde el back office. PHPUnit completó 15 pruebas y 144 aserciones.
 
 Queda por validar el flujo en el alojamiento de una tienda piloto autorizada con una URL HTTPS del panel accesible desde ella.

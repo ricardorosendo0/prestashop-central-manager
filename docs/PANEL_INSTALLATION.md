@@ -13,7 +13,7 @@ El flujo funciona en la raíz del dominio y en un subdirectorio como `/central-m
 3. Abre la URL HTTPS del panel, por ejemplo `https://panel.example/central-manager/index.php`, e introduce en el cuadro del navegador el usuario temporal que creaste.
 4. En el asistente, introduce los datos de la base existente y los de la primera cuenta administradora. Pulsa **Instalar panel**. El asistente comprueba la conexión, aplica las migraciones y abre el inicio de sesión.
 5. Una vez que veas el inicio de sesión, desactiva la protección de la carpeta en **Privacidad del directorio**. El panel usa desde ese momento sus propias cuentas y las tiendas pueden comunicarse con el conector.
-6. Inicia sesión. Para conectar una tienda, emite un código y copia la URL HTTPS que muestra el panel. Usa el conector 0.1.1 si la URL termina en `/index.php`. [Guía del piloto](PHASE_1.md#piloto-del-conector)
+6. Inicia sesión. Para conectar una tienda, emite un código y copia la URL HTTPS que muestra el panel. Usa el conector 0.1.2 para emparejar desde el formulario del back office de PrestaShop 9. [Guía del piloto](PHASE_1.md#piloto-del-conector)
 
 La instalación se realiza con el gestor de archivos y el navegador. El ZIP ya incluye las dependencias PHP y el frontend compilado.
 
@@ -48,6 +48,10 @@ La prueba con el panel y el conector 0.1.1 conectó a la vez PrestaShop 8.2.6 co
 ## Si el conector recibe HTTP 401 al emparejar
 
 Comprueba que el ID y el código coincidan con los que muestra el panel y que el código siga vigente. Si falla con un código nuevo, pide al proveedor que compruebe que el servidor entrega la cabecera `Authorization` a PHP en la ruta del panel. En Apache con PHP-FPM, se verificó el emparejamiento al habilitar `CGIPassAuth On` para el directorio del panel.
+
+## Si el módulo muestra «The form session has expired»
+
+Actualiza el conector a 0.1.2, vuelve a abrir **Módulos → Gestor de módulos → Central Manager → Configurar** y completa los tres campos. Si el código de emparejamiento ya caducó, emite uno desde el panel. Puedes mantener una conexión existente al actualizar el módulo sobre la misma carpeta.
 
 ## Directorio privado y recuperación
 
